@@ -550,16 +550,16 @@ function Par(props) {
   return <div data-par={props.f} style={{position:"absolute", inset:0, willChange:"transform", pointerEvents:"none"}}>{props.children}</div>;
 }
 
-/* Fish. Movement is a CSS transition per hop; the turn is a Web Animation that
-   narrows the side view like a body rotating (cos), while a head-on silhouette
-   fades in at the midpoint. The fish turns first, then swims. */
-var FRONT = {
-  neon_tetra: ["#56634f", "#22c8e0", "#e3262c"], ember_tetra: ["#e0561a", "#ff7428", "#ffb070"],
-  dwarf_gourami: ["#3a78d0", "#e0582a", "#3a6fd6"], corydoras: ["#e3b9a7", "#f2d7ca", "#fbefe8"],
-  kuhli_loach: ["#3b2412", "#e4a146", "#f3d08a"], otocinclus: ["#8a7754", "#bfae86", "#e6dcc4"],
-  cherry_shrimp: ["#a8201c", "#d83a30", "#f07060"], nerite_snail: ["#2a1c0c", "#d2aa3c", "#8a8478"],
-};
-var TURN_MS = { neon_tetra: 200, ember_tetra: 180, dwarf_gourami: 420, corydoras: 300, kuhli_loach: 1000, otocinclus: 340, cherry_shrimp: 260, nerite_snail: 1400 };
+/* Fish. Movement is a CSS transition per hop. A turn is a bend, not a card
+   flip: the sprite is drawn as two halves hinged at the body's middle, and each
+   half swings round in real 3D (perspective + rotateY). The head half goes
+   first and the tail follows a beat later, so mid-turn the fish is kinked, the
+   head coming toward or away from you while the tail still points the old way.
+   All of it is compositor transforms on two small layers per fish. The swim
+   starts partway through the turn. Kuhlis do their own U-bend (KuhliEel). */
+// Zebrafish C-turns take ~400 ms (Biomimetics 2024); small tetras a bit quicker.
+var TURN_MS = { neon_tetra: 340, ember_tetra: 320, dwarf_gourami: 560, corydoras: 420, kuhli_loach: 1000, otocinclus: 420, cherry_shrimp: 320, nerite_snail: 1400 };
+var HEAD_SHARE = 0.7;   // each half rotates over 70% of the turn; the tail starts 30% later
 function depthOf(id) { var r = rng(id * 7919 + 13); r(); return r(); }
 function swimCss(sp) {
   if (sp.cat === "snail") return null;
@@ -573,15 +573,34 @@ function easeCss(sp) {
   if (sp.cat === "snail") return "linear";
   return "cubic-bezier(0.45,0.05,0.45,0.95)";
 }
-function turnFrames(from) {
-  var side = [], front = [];
-  for (var i = 0; i <= 10; i++) {
-    var p = i / 10, e = 0.5 - 0.5 * Math.cos(Math.PI * p), s = from * Math.cos(Math.PI * e);
-    side.push({ transform: "scaleX(" + (Math.abs(s) < 0.02 ? (s < 0 ? -0.02 : 0.02) : s).toFixed(3) + ")" });
-    front.push({ opacity: Math.abs(s) < 0.6 ? Math.pow(1 - Math.abs(s) / 0.6, 1.3).toFixed(3) : 0 });
-  }
-  return { side: side, front: front };
+var TURN_EASE = [0.45, 0, 0.35, 1];
+function bezierY(x) {   // CSS cubic-bezier(TURN_EASE) at x, by bisection
+  var a = TURN_EASE, lo = 0, hi = 1, t = 0.5;
+  for (var k = 0; k < 30; k++) { t = (lo + hi) / 2; var bx = 3 * (1 - t) * (1 - t) * t * a[0] + 3 * (1 - t) * t * t * a[2] + t * t * t; if (bx < x) lo = t; else hi = t; }
+  return 3 * (1 - t) * (1 - t) * t * a[1] + 3 * (1 - t) * t * t * a[3] + t * t * t;
 }
+function turnFrames(persp, sgn) {
+  return [{ transform: "perspective(" + persp + "px) rotateY(0deg)" }, { transform: "perspective(" + persp + "px) rotateY(" + (sgn * 180) + "deg)" }];
+}
+/* The body's cross-section at the hinge: it covers the cut between the halves
+   while they are out of line, and is the fish's face while the head points at
+   you. Computed once from the same easing the halves use. */
+var CAP_FRAMES = (function() {
+  var out = [];
+  function ang(p, d) { var q = Math.max(0, Math.min(1, (p - d) / HEAD_SHARE)); return 180 * bezierY(q); }
+  for (var i = 0; i <= 16; i++) {
+    var p = i / 16, h = ang(p, 0), t = ang(p, 1 - HEAD_SHARE), c = Math.abs(Math.cos(h * Math.PI / 180));
+    var o = Math.max(c < 0.6 ? Math.pow(1 - c / 0.6, 1.3) : 0, Math.min(1, Math.max(0, (Math.abs(h - t) - 30) / 40)));
+    out.push({ opacity: +o.toFixed(3) });
+  }
+  return out;
+})();
+var FRONT = {
+  neon_tetra: ["#56634f", "#22c8e0", "#e3262c"], ember_tetra: ["#e0561a", "#ff7428", "#ffb070"],
+  dwarf_gourami: ["#3a78d0", "#e0582a", "#3a6fd6"], corydoras: ["#e3b9a7", "#f2d7ca", "#fbefe8"],
+  otocinclus: ["#8a7754", "#bfae86", "#e6dcc4"], cherry_shrimp: ["#a8201c", "#d83a30", "#f07060"],
+  nerite_snail: ["#2a1c0c", "#d2aa3c", "#8a8478"],
+};
 
 /* Kuhli loach as an eel. The body wave is the propulsion, so it is driven by
    distance, not by the clock: the wave travels tail-ward about 1/0.7 times
@@ -687,26 +706,45 @@ function ZenFishLayer(props) {
       var now = performance.now(), dl = turning ? Math.round(turnMs * 0.55) + 60 : 0;
       var dist = hop ? Math.hypot(tx - hop.x, ty - hop.y) : 0;
       hop = hops.current[f.id] = { key: hopKey, x: tx, y: ty, dist: dist, face: face, from: prev, flipped: !turning, delay: dl, start: now + dl, end: now + dl + (pos.dur || 0), turnStart: turning ? now : -1e9, turnMs: turnMs };
-      if (turning && f.speciesId !== "kuhli_loach") turned.push({ id: f.id, from: prev, ms: turnMs });
+      if (turning && f.speciesId !== "kuhli_loach") turned.push({ id: f.id, hop: hop, ms: turnMs, persp: Math.round(size * 3.5) });
     }
     var delay = hop.delay, eel = f.speciesId === "kuhli_loach";   // eels turn with a U-bend (KuhliEel), not a spin
-    var noFront = f.speciesId === "kuhli_loach" || sp.cat === "snail";   // long or shelled bodies: no head-on blob
     var swim = swimCss(sp), cols = FRONT[f.speciesId] || ["#556", "#889", "#bbc"];
-    var bh = size * 0.62, bw = Math.max(3, bh * (f.speciesId === "kuhli_loach" ? 0.6 : 0.42));
+    var bh = size * 0.62, bw = Math.max(3, bh * 0.42);
+    // Until its turn has finished, a fish keeps its old facing on the wrapper, even
+    // if something else re-renders the layer mid-turn.
+    var sideFace = !hop.flipped ? hop.from : prev === undefined ? face : prev;
+    function half(which) {
+      return (
+        <div ref={function(el) { if (el) { els.current[f.id] = els.current[f.id] || {}; els.current[f.id][which] = el; } }}
+          style={{position:"absolute", left:0, top:0, transformOrigin:"0 0"}}>
+          <div style={{transform:"translate(-50%,-50%)", clipPath: which === "tail" ? "inset(0 calc(50% - 0.5px) 0 0)" : "inset(0 0 0 calc(50% - 0.5px))"}}>
+            <FC size={size} color={f.color}/></div>
+        </div>
+      );
+    }
     return (
       <div key={f.id} style={{position:"absolute", left:0, top:0, zIndex: 1 + Math.round(d * 10), opacity: 0.86 + 0.14 * d, willChange:"transform",
           transform:"translate3d(" + tx + "px," + ty + "px,0)",
           transition: pos.dur ? "transform " + pos.dur + "ms " + easeCss(sp) + " " + delay + "ms" : "none"}}>
         <div className={swim ? "amb" : ""} style={swim ? {animation: swim + " ease-in-out infinite", animationDelay: (-(f.id % 7) * 0.31) + "s"} : null}>
           <div ref={function(el) { if (el) { els.current[f.id] = els.current[f.id] || {}; els.current[f.id].side = el; } }}
-            style={{position:"absolute", left:0, top:0, transformOrigin:"0 0", transform:"scaleX(" + (eel && !hop.flipped ? hop.from : prev === undefined ? face : prev) + ")"}}>
-            <div style={{transform:"translate(-50%,-50%)"}}>{f.speciesId === "kuhli_loach"
-              ? <KuhliEel size={size} id={f.id} hops={hops} seed={f.id * 1.7} live={props.live}/>
-              : <FC size={size} color={f.color}/>}</div>
+            style={{position:"absolute", left:0, top:0, transformOrigin:"0 0", transform:"scaleX(" + sideFace + ")"}}>
+            {eel
+              ? <div style={{transform:"translate(-50%,-50%)"}}><KuhliEel size={size} id={f.id} hops={hops} seed={f.id * 1.7} live={props.live}/></div>
+              : <div ref={function(el) { if (el) { els.current[f.id] = els.current[f.id] || {}; els.current[f.id].tilt = el; } }}
+                  style={{position:"absolute", left:0, top:0, transformOrigin:"0 0"}}>
+                  {half("tail")}{half("head")}
+                  <div ref={function(el) { if (el) { els.current[f.id] = els.current[f.id] || {}; els.current[f.id].cap = el; } }}
+                    style={{position:"absolute", left: -bw / 2, top: -bh / 2, width: bw, height: bh, borderRadius:"50%", opacity: 0,
+                      background:"linear-gradient(180deg," + cols[0] + "," + cols[1] + " 50%," + cols[2] + ")"}}>
+                    {[0.02, 0.98].map(function(ex) {   // head-on, the eyes sit on either side of the face
+                      var er = Math.max(1, bw * 0.17);
+                      return <div key={ex} style={{position:"absolute", left: bw * ex - er, top: bh * 0.3 - er, width: er * 2, height: er * 2, borderRadius:"50%", background:"#06090a"}}/>;
+                    })}
+                  </div>
+                </div>}
           </div>
-          <div ref={function(el) { if (el) { els.current[f.id] = els.current[f.id] || {}; els.current[f.id].front = el; els.current[f.id].noFront = noFront; } }}
-            style={{position:"absolute", left: -bw / 2, top: -bh / 2, width: bw, height: bh, borderRadius:"50%", opacity: 0,
-              background:"linear-gradient(180deg," + cols[0] + "," + cols[1] + " 50%," + cols[2] + ")"}}/>
         </div>
       </div>
     );
@@ -714,12 +752,23 @@ function ZenFishLayer(props) {
   useEffect(function() {
     fish.forEach(function(f) { var p = positions[f.id]; if (p) facing.current[f.id] = p.facing === -1 ? -1 : 1; });
     turned.forEach(function(t) {
-      var e = els.current[t.id]; if (!e || !e.side) return;
-      var fr = turnFrames(t.from);
-      var side = e.side, to = -t.from;
-      var an = side.animate(fr.side, { duration: t.ms, easing: "linear", fill: "forwards" });
-      an.onfinish = function() { side.style.transform = "scaleX(" + to + ")"; an.cancel(); };
-      if (e.front && !e.noFront) e.front.animate(fr.front, { duration: t.ms, easing: "linear" });
+      var e = els.current[t.id]; if (!e || !e.side || !e.head || !e.tail) return;
+      // Head toward or away from the viewer, at random. At 180° both halves
+      // match the mirrored sprite exactly, so the wrapper flip is seamless.
+      var fr = turnFrames(t.persp, Math.random() < 0.5 ? -1 : 1), ease = "cubic-bezier(" + TURN_EASE.join(",") + ")";
+      if (e.cap) e.cap.animate(CAP_FRAMES, { duration: t.ms, easing: "linear" });
+      // Turn on a slant, nose up or down, as fish do when they wheel round.
+      var tilt = (Math.random() < 0.5 ? -1 : 1) * (6 + Math.random() * 8);
+      if (e.tilt) e.tilt.animate([{ transform: "rotate(0deg)" }, { transform: "rotate(" + tilt.toFixed(1) + "deg)", offset: 0.45 }, { transform: "rotate(0deg)" }],
+        { duration: t.ms, easing: "ease-in-out" });
+      var hd = Math.round(t.ms * HEAD_SHARE), tl = t.ms - hd;
+      var a1 = e.head.animate(fr, { duration: hd, easing: ease, fill: "forwards" });
+      var a2 = e.tail.animate(fr, { duration: hd, delay: tl, easing: ease, fill: "both" });
+      a2.onfinish = function() {
+        t.hop.flipped = true;
+        e.side.style.transform = "scaleX(" + t.hop.face + ")";
+        a1.cancel(); a2.cancel();
+      };
     });
   });
   return <>{nodes}</>;
