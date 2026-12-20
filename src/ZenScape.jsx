@@ -559,7 +559,7 @@ var FRONT = {
   kuhli_loach: ["#3b2412", "#e4a146", "#f3d08a"], otocinclus: ["#8a7754", "#bfae86", "#e6dcc4"],
   cherry_shrimp: ["#a8201c", "#d83a30", "#f07060"], nerite_snail: ["#2a1c0c", "#d2aa3c", "#8a8478"],
 };
-var TURN_MS = { neon_tetra: 200, ember_tetra: 180, dwarf_gourami: 420, corydoras: 300, kuhli_loach: 460, otocinclus: 340, cherry_shrimp: 260, nerite_snail: 1400 };
+var TURN_MS = { neon_tetra: 200, ember_tetra: 180, dwarf_gourami: 420, corydoras: 300, kuhli_loach: 1000, otocinclus: 340, cherry_shrimp: 260, nerite_snail: 1400 };
 function depthOf(id) { var r = rng(id * 7919 + 13); r(); return r(); }
 function swimCss(sp) {
   if (sp.cat === "snail") return null;
@@ -597,22 +597,48 @@ function KuhliEel(props) {
   useEffect(function() {
     var raf = 0, to = 0, N = 14, LAM = L / 1.1;           // ~1.1 waves along the body
     var phase = seed * 3, amp = 0.035 * L, last = 0, hopKey = null, slip = 0.7, kick = 1, r = rng(Math.round(seed * 1000) + 7);
-    function draw(bend) {
-      var pts = [], low = [];
-      for (var i = 0; i <= N; i++) {
-        var u = i / N, env = 0.18 + 0.82 * u;
-        var y = amp * env * (Math.sin(u * L / LAM * 2 * Math.PI - phase) + 0.3 * Math.sin(u * 4.1 - phase * 1.37 + seed))
-          + bend * L * 0.24 * Math.sin(Math.PI * u);
-        pts.push([L / 2 - u * L, y]); low.push([L / 2 - u * L, y + T * 0.24]);
+    function wave(u) {
+      return amp * (0.18 + 0.82 * u) * (Math.sin(u * L / LAM * 2 * Math.PI - phase) + 0.3 * Math.sin(u * 4.1 - phase * 1.37 + seed));
+    }
+    // U-turn path, in the pre-flip frame (head toward +x): the line the body lies
+    // on, a flat half-ellipse ahead of the head (reads as turning in depth), then
+    // the way back, easing to the original line.
+    var UR = L * 0.17, Ur = L * 0.065, UA = Math.PI * Math.sqrt((UR * UR + Ur * Ur) / 2), usg = 1;
+    function upath(s) {
+      if (s <= L) return [s - L / 2, 0];
+      if (s <= L + UA) { var th = Math.PI * (s - L) / UA; return [L / 2 + UR * Math.sin(th), usg * Ur * (1 - Math.cos(th))]; }
+      var q = Math.min(1, (s - L - UA) / (0.7 * L));
+      return [L / 2 - (s - L - UA), usg * 2 * Ur * (1 - q * q * (3 - 2 * q))];
+    }
+    function draw(turnP) {
+      var pts = [], low = [], i, u;
+      for (i = 0; i <= N; i++) { u = i / N; pts.push([L / 2 - u * L, wave(u)]); }
+      if (turnP >= 0) {
+        // Head runs along the U; every body point follows it at its own distance
+        // behind. Near the end, blend into the mirrored swimming pose so the
+        // outer flip lands on exactly the same picture.
+        var e = 0.5 - 0.5 * Math.cos(Math.PI * turnP), sh = L + e * (L + UA);
+        var b = turnP < 0.78 ? 0 : (turnP - 0.78) / 0.22; b = b * b * (3 - 2 * b);
+        for (i = 0; i <= N; i++) {
+          u = i / N; var p = upath(sh - u * L), wy = pts[i][1];
+          pts[i] = [p[0] + (-pts[i][0] - p[0]) * b, p[1] * (1 - b) + wy];
+        }
       }
+      for (i = 0; i <= N; i++) low.push([pts[i][0], pts[i][1] + T * 0.24]);
       var d = smooth(pts, true);
       body.current.setAttribute("d", d); bands.current.setAttribute("d", d); belly.current.setAttribute("d", smooth(low, true));
-      eye.current.setAttribute("cx", n1(pts[0][0] - T * 0.55)); eye.current.setAttribute("cy", n1(pts[0][1] - T * 0.15));
+      var hx = pts[0][0] - pts[1][0], hy = pts[0][1] - pts[1][1], hl = Math.hypot(hx, hy) || 1;
+      eye.current.setAttribute("cx", n1(pts[0][0] - hx / hl * T * 0.55)); eye.current.setAttribute("cy", n1(pts[0][1] - hy / hl * T * 0.55 - T * 0.15));
       fin.current.setAttribute("cx", n1(pts[N][0])); fin.current.setAttribute("cy", n1(pts[N][1]));
     }
     function frame(t) {
       var I = props.hops.current[props.id] || {};
-      if (I.key !== hopKey) { hopKey = I.key; slip = 0.62 + 0.16 * r(); kick = 0.8 + 0.4 * r(); }
+      if (I.key !== hopKey) { hopKey = I.key; slip = 0.62 + 0.16 * r(); kick = 0.8 + 0.4 * r(); usg = r() < 0.5 ? -1 : 1; }
+      if (I.turnStart > 0 && !I.flipped && t >= I.turnStart + I.turnMs) {
+        // The U is done: flip the wrapper in the same frame the unflipped pose is drawn.
+        var side = body.current.ownerSVGElement.parentNode.parentNode;
+        side.style.transform = "scaleX(" + I.face + ")"; I.flipped = true;
+      }
       var dt = last ? Math.min(100, t - last) : 16; last = t;
       var dur = I.end - I.start, v = 0;                       // forward speed, px/ms
       if (t >= I.start && t < I.end && dur > 0 && I.dist > 0) v = I.dist / dur * (Math.PI / 2) * Math.sin(Math.PI * (t - I.start) / dur);
@@ -621,7 +647,7 @@ function KuhliEel(props) {
       var target = L * (0.03 + 0.06 * kick * Math.min(1, bls / 0.8));
       amp += (target - amp) * (1 - Math.exp(-dt / (target > amp ? 160 : 1100)));
       var turnP = (t >= I.turnStart && t < I.turnStart + I.turnMs) ? (t - I.turnStart) / I.turnMs : -1;
-      draw(turnP >= 0 ? Math.sin(Math.PI * turnP) : 0);
+      draw(turnP);
       var busy = v > 0 || turnP >= 0 || Math.abs(target - amp) > 0.002 * L || t < I.start;
       if (busy) raf = requestAnimationFrame(frame);
       else { last = 0; to = setTimeout(function() { raf = requestAnimationFrame(frame); }, props.live ? 120 : 400); }   // still: just watch for the next hop
@@ -660,10 +686,10 @@ function ZenFishLayer(props) {
       var turning = prev !== undefined && prev !== face;
       var now = performance.now(), dl = turning ? Math.round(turnMs * 0.55) + 60 : 0;
       var dist = hop ? Math.hypot(tx - hop.x, ty - hop.y) : 0;
-      hop = hops.current[f.id] = { key: hopKey, x: tx, y: ty, dist: dist, delay: dl, start: now + dl, end: now + dl + (pos.dur || 0), turnStart: turning ? now : -1e9, turnMs: turnMs };
-      if (turning) turned.push({ id: f.id, from: prev, ms: turnMs });
+      hop = hops.current[f.id] = { key: hopKey, x: tx, y: ty, dist: dist, face: face, from: prev, flipped: !turning, delay: dl, start: now + dl, end: now + dl + (pos.dur || 0), turnStart: turning ? now : -1e9, turnMs: turnMs };
+      if (turning && f.speciesId !== "kuhli_loach") turned.push({ id: f.id, from: prev, ms: turnMs });
     }
-    var delay = hop.delay;
+    var delay = hop.delay, eel = f.speciesId === "kuhli_loach";   // eels turn with a U-bend (KuhliEel), not a spin
     var noFront = f.speciesId === "kuhli_loach" || sp.cat === "snail";   // long or shelled bodies: no head-on blob
     var swim = swimCss(sp), cols = FRONT[f.speciesId] || ["#556", "#889", "#bbc"];
     var bh = size * 0.62, bw = Math.max(3, bh * (f.speciesId === "kuhli_loach" ? 0.6 : 0.42));
@@ -673,7 +699,7 @@ function ZenFishLayer(props) {
           transition: pos.dur ? "transform " + pos.dur + "ms " + easeCss(sp) + " " + delay + "ms" : "none"}}>
         <div className={swim ? "amb" : ""} style={swim ? {animation: swim + " ease-in-out infinite", animationDelay: (-(f.id % 7) * 0.31) + "s"} : null}>
           <div ref={function(el) { if (el) { els.current[f.id] = els.current[f.id] || {}; els.current[f.id].side = el; } }}
-            style={{position:"absolute", left:0, top:0, transformOrigin:"0 0", transform:"scaleX(" + (prev === undefined ? face : prev) + ")"}}>
+            style={{position:"absolute", left:0, top:0, transformOrigin:"0 0", transform:"scaleX(" + (eel && !hop.flipped ? hop.from : prev === undefined ? face : prev) + ")"}}>
             <div style={{transform:"translate(-50%,-50%)"}}>{f.speciesId === "kuhli_loach"
               ? <KuhliEel size={size} id={f.id} hops={hops} seed={f.id * 1.7} live={props.live}/>
               : <FC size={size} color={f.color}/>}</div>
