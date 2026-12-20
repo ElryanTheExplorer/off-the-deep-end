@@ -583,32 +583,48 @@ function turnFrames(from) {
   return { side: side, front: front };
 }
 
-/* Kuhli loach as an eel: a spine of points carrying a travelling wave (head →
-   tail, amplitude growing toward the tail), redrawn per frame for these few
-   small fish only. Swimming: faster, larger wave. Resting: slow ripple. While
-   turning, the body folds into a C so the flip reads as a bend. */
+/* Kuhli loach as an eel. The body wave is the propulsion, so it is driven by
+   distance, not by the clock: the wave travels tail-ward about 1/0.7 times
+   faster than the fish moves forward (anguilliform slip), so it speeds up and
+   slows down with the hop's easing and stops when the fish stops. Amplitude
+   follows speed (quick rise, slow decay), so a stopped loach keeps the last
+   curve it swam into and lies still, like the real ones do. A weaker second
+   wave of a different length and per-hop slip/strength keep the shape from
+   repeating. While turning, the body folds into a C so the flip reads as a bend. */
 function KuhliEel(props) {
   var size = props.size, L = size * 2.7, T = size * 0.19, seed = props.seed;
   var body = useRef(null), bands = useRef(null), belly = useRef(null), eye = useRef(null), fin = useRef(null);
   useEffect(function() {
-    var raf = 0, to = 0, N = 14;
-    function frame(t) {
-      var I = props.hops.current[props.id] || {};
-      var moving = t >= I.start && t < I.end;
-      var turnP = (t >= I.turnStart && t < I.turnStart + I.turnMs) ? (t - I.turnStart) / I.turnMs : -1;
-      var amp = (moving ? 0.075 : 0.03) * L, om = moving ? 9 : 2.2, bend = turnP >= 0 ? Math.sin(Math.PI * turnP) : 0;
+    var raf = 0, to = 0, N = 14, LAM = L / 1.1;           // ~1.1 waves along the body
+    var phase = seed * 3, amp = 0.035 * L, last = 0, hopKey = null, slip = 0.7, kick = 1, r = rng(Math.round(seed * 1000) + 7);
+    function draw(bend) {
       var pts = [], low = [];
       for (var i = 0; i <= N; i++) {
-        var u = i / N;
-        var y = amp * (0.15 + 0.85 * u) * Math.sin(u * Math.PI * 2.2 - t / 1000 * om + seed) + bend * L * 0.24 * Math.sin(Math.PI * u);
+        var u = i / N, env = 0.18 + 0.82 * u;
+        var y = amp * env * (Math.sin(u * L / LAM * 2 * Math.PI - phase) + 0.3 * Math.sin(u * 4.1 - phase * 1.37 + seed))
+          + bend * L * 0.24 * Math.sin(Math.PI * u);
         pts.push([L / 2 - u * L, y]); low.push([L / 2 - u * L, y + T * 0.24]);
       }
       var d = smooth(pts, true);
       body.current.setAttribute("d", d); bands.current.setAttribute("d", d); belly.current.setAttribute("d", smooth(low, true));
       eye.current.setAttribute("cx", n1(pts[0][0] - T * 0.55)); eye.current.setAttribute("cy", n1(pts[0][1] - T * 0.15));
       fin.current.setAttribute("cx", n1(pts[N][0])); fin.current.setAttribute("cy", n1(pts[N][1]));
-      if (props.live || moving || turnP >= 0) raf = requestAnimationFrame(frame);
-      else to = setTimeout(function() { raf = requestAnimationFrame(frame); }, 400);   // battery + resting: barely update
+    }
+    function frame(t) {
+      var I = props.hops.current[props.id] || {};
+      if (I.key !== hopKey) { hopKey = I.key; slip = 0.62 + 0.16 * r(); kick = 0.8 + 0.4 * r(); }
+      var dt = last ? Math.min(100, t - last) : 16; last = t;
+      var dur = I.end - I.start, v = 0;                       // forward speed, px/ms
+      if (t >= I.start && t < I.end && dur > 0 && I.dist > 0) v = I.dist / dur * (Math.PI / 2) * Math.sin(Math.PI * (t - I.start) / dur);
+      phase += 2 * Math.PI * v * dt / (slip * LAM);
+      var bls = v * 1000 / L;                                  // body lengths per second
+      var target = L * (0.03 + 0.06 * kick * Math.min(1, bls / 0.8));
+      amp += (target - amp) * (1 - Math.exp(-dt / (target > amp ? 160 : 1100)));
+      var turnP = (t >= I.turnStart && t < I.turnStart + I.turnMs) ? (t - I.turnStart) / I.turnMs : -1;
+      draw(turnP >= 0 ? Math.sin(Math.PI * turnP) : 0);
+      var busy = v > 0 || turnP >= 0 || Math.abs(target - amp) > 0.002 * L || t < I.start;
+      if (busy) raf = requestAnimationFrame(frame);
+      else { last = 0; to = setTimeout(function() { raf = requestAnimationFrame(frame); }, props.live ? 120 : 400); }   // still: just watch for the next hop
     }
     raf = requestAnimationFrame(frame);
     return function() { cancelAnimationFrame(raf); clearTimeout(to); };
@@ -643,7 +659,8 @@ function ZenFishLayer(props) {
     if (!hop || hop.key !== hopKey) {
       var turning = prev !== undefined && prev !== face;
       var now = performance.now(), dl = turning ? Math.round(turnMs * 0.55) + 60 : 0;
-      hop = hops.current[f.id] = { key: hopKey, delay: dl, start: now + dl, end: now + dl + (pos.dur || 0), turnStart: turning ? now : -1e9, turnMs: turnMs };
+      var dist = hop ? Math.hypot(tx - hop.x, ty - hop.y) : 0;
+      hop = hops.current[f.id] = { key: hopKey, x: tx, y: ty, dist: dist, delay: dl, start: now + dl, end: now + dl + (pos.dur || 0), turnStart: turning ? now : -1e9, turnMs: turnMs };
       if (turning) turned.push({ id: f.id, from: prev, ms: turnMs });
     }
     var delay = hop.delay;
