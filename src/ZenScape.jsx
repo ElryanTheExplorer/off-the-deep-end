@@ -585,15 +585,20 @@ function turnFrames(persp, sgn) {
 /* The body's cross-section at the hinge: it covers the cut between the halves
    while they are out of line, and is the fish's face while the head points at
    you. Computed once from the same easing the halves use. */
-var CAP_FRAMES = (function() {
-  var out = [];
+// The eyes belong to the face only while the head points at you (before ~110°);
+// past that the head half shows its own eye, so they fade and only the plain
+// edge stays to hide the seam.
+var CAP_FRAMES = [], EYE_FRAMES = [];
+(function() {
   function ang(p, d) { var q = Math.max(0, Math.min(1, (p - d) / HEAD_SHARE)); return 180 * bezierY(q); }
   for (var i = 0; i <= 16; i++) {
     var p = i / 16, h = ang(p, 0), t = ang(p, 1 - HEAD_SHARE), c = Math.abs(Math.cos(h * Math.PI / 180));
-    var o = Math.max(c < 0.6 ? Math.pow(1 - c / 0.6, 1.3) : 0, Math.min(1, Math.max(0, (Math.abs(h - t) - 30) / 40)));
-    out.push({ opacity: +o.toFixed(3) });
+    var face = c < 0.6 ? Math.pow(1 - c / 0.6, 1.3) : 0;
+    if (h > 90) face *= Math.max(0, 1 - (h - 90) / 20);
+    var o = Math.max(face, Math.min(1, Math.max(0, (Math.abs(h - t) - 30) / 40)));
+    CAP_FRAMES.push({ opacity: +o.toFixed(3) });
+    EYE_FRAMES.push({ opacity: o > 0.01 ? +Math.min(1, face / o).toFixed(3) : 0 });
   }
-  return out;
 })();
 var FRONT = {
   neon_tetra: ["#56634f", "#22c8e0", "#e3262c"], ember_tetra: ["#e0561a", "#ff7428", "#ffb070"],
@@ -738,10 +743,13 @@ function ZenFishLayer(props) {
                   <div ref={function(el) { if (el) { els.current[f.id] = els.current[f.id] || {}; els.current[f.id].cap = el; } }}
                     style={{position:"absolute", left: -bw / 2, top: -bh / 2, width: bw, height: bh, borderRadius:"50%", opacity: 0,
                       background:"linear-gradient(180deg," + cols[0] + "," + cols[1] + " 50%," + cols[2] + ")"}}>
-                    {[0.02, 0.98].map(function(ex) {   // head-on, the eyes sit on either side of the face
-                      var er = Math.max(1, bw * 0.17);
-                      return <div key={ex} style={{position:"absolute", left: bw * ex - er, top: bh * 0.3 - er, width: er * 2, height: er * 2, borderRadius:"50%", background:"#06090a"}}/>;
-                    })}
+                    <div ref={function(el) { if (el) { els.current[f.id] = els.current[f.id] || {}; els.current[f.id].eyes = el; } }}
+                      style={{position:"absolute", inset:0, opacity:0}}>
+                      {[0.02, 0.98].map(function(ex) {   // head-on, the eyes sit on either side of the face
+                        var er = Math.max(1, bw * 0.17);
+                        return <div key={ex} style={{position:"absolute", left: bw * ex - er, top: bh * 0.3 - er, width: er * 2, height: er * 2, borderRadius:"50%", background:"#06090a"}}/>;
+                      })}
+                    </div>
                   </div>
                 </div>}
           </div>
@@ -757,6 +765,7 @@ function ZenFishLayer(props) {
       // match the mirrored sprite exactly, so the wrapper flip is seamless.
       var fr = turnFrames(t.persp, Math.random() < 0.5 ? -1 : 1), ease = "cubic-bezier(" + TURN_EASE.join(",") + ")";
       if (e.cap) e.cap.animate(CAP_FRAMES, { duration: t.ms, easing: "linear" });
+      if (e.eyes) e.eyes.animate(EYE_FRAMES, { duration: t.ms, easing: "linear" });
       // Turn on a slant, nose up or down, as fish do when they wheel round.
       var tilt = (Math.random() < 0.5 ? -1 : 1) * (6 + Math.random() * 8);
       if (e.tilt) e.tilt.animate([{ transform: "rotate(0deg)" }, { transform: "rotate(" + tilt.toFixed(1) + "deg)", offset: 0.45 }, { transform: "rotate(0deg)" }],
