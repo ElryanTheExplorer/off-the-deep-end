@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:files": "vite build --mode files && vite build --mode files-zen && node -e \"const f=require('fs');f.mkdirSync('builds',{recursive:true});f.copyFileSync('dist-game/index.html','builds/aquarium.html');f.copyFileSync('dist-zen/index.html','builds/aquarium-zen.html')\""
   },
   "dependencies": {
     "react": "^19.2.4",
@@ -22,6 +23,7 @@
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.4.0",
-    "vite": "^8.0.1"
+    "vite": "^8.0.1",
+    "vite-plugin-singlefile": "^2.3.4"
   }
 }

@@ -3,7 +3,8 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import AquariumGame, { ZenMode } from './AquariumGame.jsx'
 
-var zen = new URLSearchParams(window.location.search).has("zen");
+/* global __FORCE_ZEN__ */
+var zen = __FORCE_ZEN__ || new URLSearchParams(window.location.search).has("zen") || window.location.hash === "#zen";
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

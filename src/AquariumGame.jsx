@@ -1,4 +1,45 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, memo } from "react";
+
+/* ─── POWER MODE ─────────────────────────────────────────────────────────────
+   "normal": plugged in (or battery state unknown, e.g. Firefox).
+   "eco":    on battery, or the OS asks for reduced motion. Ambient CSS
+             animation is paused, bubbles hidden, fish move half as often,
+             audio suspended.
+   "rest":   on battery at 20% or less. Fish stop moving too, so the page
+             produces no new frames at all.
+   Add ?eco to the URL (or #eco) to force eco for testing. */
+function usePowerMode() {
+  var forced = typeof window !== "undefined" && (/[?&]eco\b/.test(window.location.search) || window.location.hash === "#eco");
+  var [mode, setMode] = useState(forced ? "eco" : "normal");
+  useEffect(function() {
+    if (forced) return;
+    var battery = null; var dead = false;
+    var mq = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+    function update() {
+      if (dead) return;
+      var m = "normal";
+      if (battery && !battery.charging) m = battery.level <= 0.2 ? "rest" : "eco";
+      if (m === "normal" && mq && mq.matches) m = "eco";
+      setMode(m);
+    }
+    if (navigator.getBattery) {
+      navigator.getBattery().then(function(b) {
+        battery = b;
+        b.addEventListener("chargingchange", update);
+        b.addEventListener("levelchange", update);
+        update();
+      }).catch(function(){});
+    }
+    if (mq && mq.addEventListener) mq.addEventListener("change", update);
+    update();
+    return function() {
+      dead = true;
+      if (battery) { battery.removeEventListener("chargingchange", update); battery.removeEventListener("levelchange", update); }
+      if (mq && mq.removeEventListener) mq.removeEventListener("change", update);
+    };
+  }, []);
+  return mode;
+}
 
 /* ─── SAFE STRING HELPERS ───────────────────────────────────────────────── */
 function px(n) { return n + "px"; }
@@ -53,7 +94,7 @@ function breedColor(c1, c2) {
 
 /* ─── SPECIES ────────────────────────────────────────────────────────────── */
 var SPECIES = {
-  cherry_shrimp:  { name:"Cherry Shrimp",      price:4,  sell:2,  yMin:.72, yMax:.93, size:16, speed:3200, cat:"shrimp",    beh:"slow",         desc:"Color-morphing algae grazers. Genetics-based breeding." },
+  cherry_shrimp:  { name:"Cherry Shrimp",      price:4,  sell:2,  yMin:.72, yMax:.90, size:16, speed:3200, cat:"shrimp",    beh:"slow",         desc:"Color-morphing algae grazers. Genetics-based breeding." },
   amano_shrimp:   { name:"Amano Shrimp",        price:6,  sell:3,  yMin:.68, yMax:.93, size:22, speed:3400, cat:"shrimp",    beh:"slow",         desc:"Transparent algae powerhouse. Larger than cherry." },
   vampire_shrimp: { name:"Vampire Shrimp",      price:12, sell:6,  yMin:.60, yMax:.90, size:28, speed:4800, cat:"shrimp",    beh:"slow",         desc:"Filter-feeder with fan appendages. Fascinating." },
   neon_tetra:     { name:"Neon Tetra",          price:3,  sell:1,  yMin:.22, yMax:.68, size:17, speed:1800, cat:"fish",      beh:"school",       desc:"Electric blue-red schooler. Needs 6+ to shoal." },
@@ -63,7 +104,7 @@ var SPECIES = {
   harlequin:      { name:"Harlequin Rasbora",   price:3,  sell:1,  yMin:.16, yMax:.60, size:19, speed:2000, cat:"fish",      beh:"school",       desc:"Orange body, bold black triangle. Natural shoaler." },
   zebra_danio:    { name:"Zebra Danio",         price:3,  sell:1,  yMin:.04, yMax:.40, size:17, speed:1400, cat:"fish",      beh:"school",       desc:"Active striped surface schooler. Very hardy." },
   cherry_barb:    { name:"Cherry Barb",         price:4,  sell:2,  yMin:.18, yMax:.68, size:17, speed:2200, cat:"fish",      beh:"school",       desc:"Males glow deep red. Peaceful shoaler." },
-  corydoras:      { name:"Peppered Corydoras",  price:5,  sell:2,  yMin:.80, yMax:.95, size:22, speed:3800, cat:"fish",      beh:"bottom-school",desc:"Armored bottom schooler. Twitches along substrate." },
+  corydoras:      { name:"Peppered Corydoras",  price:5,  sell:2,  yMin:.86, yMax:.91, size:22, speed:3800, cat:"fish",      beh:"bottom-school",desc:"Armored bottom schooler. Twitches along substrate." },
   betta:          { name:"Betta",               price:12, sell:6,  yMin:.08, yMax:.55, size:26, speed:4800, cat:"fish",      beh:"betta",        desc:"Veil-tail splendor. Solo only — fights own species." },
   angelfish:      { name:"Angelfish",           price:14, sell:7,  yMin:.08, yMax:.68, size:34, speed:4200, cat:"fish",      beh:"slow",         desc:"Disc profile, trailing pelvic fins, vertical stripes." },
   goldfish:       { name:"Fancy Goldfish",      price:8,  sell:4,  yMin:.12, yMax:.75, size:28, speed:3600, cat:"fish",      beh:"slow",         desc:"Flowing double tail, metallic scales. Classic." },
@@ -72,14 +113,14 @@ var SPECIES = {
   guppy:          { name:"Guppy",               price:3,  sell:1,  yMin:.04, yMax:.45, size:19, speed:2200, cat:"fish",      beh:"surface",      desc:"Fantail males glow at the surface. Easy and colorful." },
   dwarf_gourami:  { name:"Dwarf Gourami",       price:9,  sell:4,  yMin:.04, yMax:.50, size:24, speed:3800, cat:"fish",      beh:"solo",         desc:"Labyrinth fish. Breathes air at surface. Vivid." },
   otocinclus:     { name:"Otocinclus",          price:6,  sell:3,  yMin:.08, yMax:.92, size:20, speed:3200, cat:"fish",      beh:"glass",        desc:"Glass-grazer. Suctions on every surface." },
-  kuhli_loach:    { name:"Kuhli Loach",         price:5,  sell:2,  yMin:.78, yMax:.95, size:42, speed:3800, cat:"fish",      beh:"bottom",       desc:"Sinuous banded substrate explorer." },
+  kuhli_loach:    { name:"Kuhli Loach",         price:5,  sell:2,  yMin:.87, yMax:.92, size:42, speed:3800, cat:"fish",      beh:"bottom",       desc:"Sinuous banded substrate explorer." },
   bristlenose:    { name:"Bristlenose Pleco",   price:10, sell:5,  yMin:.72, yMax:.96, size:30, speed:6800, cat:"fish",      beh:"glass",        desc:"Bristled snout. Methodical glass cleaner." },
   adf:            { name:"Dwarf Frog",          price:8,  sell:4,  yMin:.55, yMax:.93, size:18, speed:5000, cat:"amphibian", beh:"slow",         desc:"Fully aquatic. Floats then darts to surface." },
   axolotl:        { name:"Axolotl",             price:22, sell:10, yMin:.60, yMax:.95, size:38, speed:5500, cat:"amphibian", beh:"slow",         desc:"Feathery gills, permanent larval state. Enchanting." },
-  nerite_snail:   { name:"Nerite Snail",        price:5,  sell:2,  yMin:.82, yMax:.96, size:14, speed:7000, cat:"snail",     beh:"bottom",       desc:"Tiger-striped algae machine." },
-  trumpet_snail:  { name:"Trumpet Snail",       price:2,  sell:1,  yMin:.84, yMax:.97, size:11, speed:8500, cat:"snail",     beh:"bottom",       desc:"Burrowing conical shell. Aerates substrate." },
-  apple_snail:    { name:"Apple Snail",         price:7,  sell:3,  yMin:.72, yMax:.96, size:18, speed:6000, cat:"snail",     beh:"bottom",       desc:"Round golden globe. Climbs glass at night." },
-  assassin_snail: { name:"Assassin Snail",      price:4,  sell:2,  yMin:.82, yMax:.96, size:13, speed:8500, cat:"snail",     beh:"bottom",       desc:"Yellow-brown cone. Hunts pest snails." },
+  nerite_snail:   { name:"Nerite Snail",        price:5,  sell:2,  yMin:.87, yMax:.91, size:14, speed:7000, cat:"snail",     beh:"bottom",       desc:"Tiger-striped algae machine." },
+  trumpet_snail:  { name:"Trumpet Snail",       price:2,  sell:1,  yMin:.88, yMax:.93, size:11, speed:8500, cat:"snail",     beh:"bottom",       desc:"Burrowing conical shell. Aerates substrate." },
+  apple_snail:    { name:"Apple Snail",         price:7,  sell:3,  yMin:.72, yMax:.91, size:18, speed:6000, cat:"snail",     beh:"bottom",       desc:"Round golden globe. Climbs glass at night." },
+  assassin_snail: { name:"Assassin Snail",      price:4,  sell:2,  yMin:.87, yMax:.91, size:13, speed:8500, cat:"snail",     beh:"bottom",       desc:"Yellow-brown cone. Hunts pest snails." },
 };
 
 /* ─── FISH GROWTH ────────────────────────────────────────────────────────── */
@@ -149,6 +190,8 @@ var CSS = [
   ".slide-up{animation:slideUp 0.33s cubic-bezier(0.22,1,0.36,1) forwards;}",
   ".plant-pop{animation:plantPop 0.2s ease forwards;}",
   "button{font-family:'Lato',sans-serif;}",
+  ".pm-eco .amb,.pm-rest .amb{animation-play-state:paused !important;}",
+  ".pm-eco .bub,.pm-rest .bub{display:none;}",
 ].join("\n");
 
 /* ─── FISH SVGs ──────────────────────────────────────────────────────────── */
@@ -729,85 +772,185 @@ function PlantSVG(props) {
 /* ─── BEHAVIOR ENGINE ────────────────────────────────────────────────────── */
 var SWAYS = ["swayA","swayB","swayC","swayD"];
 
-function useBehaviorPositions(fishList) {
+/* Movement model: each fish (or each school, as one unit) makes short hops
+   measured in its own body lengths, at a cruise speed in body lengths per
+   second, then rests. Real small tropicals cruise at roughly 1–2 body
+   lengths/s, so these are deliberately slow. Hops are mostly horizontal and
+   tend to keep going the same way, so fish patrol instead of jittering.
+   Tune per behaviour here:
+     bl:    cruise speed, body lengths per second
+     hop:   [min,max] hop length in body lengths
+     rest:  [min,max] pause after a hop, ms
+     vy:    how much of a hop may be vertical (0–1) */
+var MOTION = {
+  "school":        { bl:1.6,  hop:[2,6],     rest:[200,1400],  vy:0.35 },
+  "surface":       { bl:1.4,  hop:[2,5],     rest:[400,2000],  vy:0.25 },
+  "solo":          { bl:0.8,  hop:[1.5,4],   rest:[1200,4500], vy:0.3  },
+  "betta":         { bl:0.6,  hop:[1,3],     rest:[1500,5000], vy:0.35 },
+  "slow":          { bl:0.6,  hop:[1,3],     rest:[1500,5000], vy:0.3  },
+  "glass":         { bl:0.35, hop:[0.5,2],   rest:[2500,8000], vy:1    },
+  "bottom":        { bl:0.6,  hop:[1,4],     rest:[1500,6000], vy:0.15 },
+  "bottom-school": { bl:0.9,  hop:[1.5,4],   rest:[1200,5000], vy:0.15 },
+  "snail":         { bl:0.08, hop:[0.4,1.2], rest:[4000,12000],vy:0.2  },
+  "shrimp":        { bl:0.5,  hop:[0.5,2.5], rest:[1500,6000], vy:0.5  },
+};
+function motionFor(sp) {
+  if (sp.cat === "snail") return MOTION.snail;
+  if (sp.cat === "shrimp") return MOTION.shrimp;
+  return MOTION[sp.beh] || MOTION.solo;
+}
+function rnd(a, b) { return a + Math.random()*(b-a); }
+
+// view: { w, h, scale } — container size in px and the fish draw scale, so
+// body lengths can be turned into tank fractions.
+function useBehaviorPositions(fishList, powerMode, view) {
+  var restMul = powerMode === "eco" ? 2.5 : 1;
   var [positions, setPositions] = useState({});
-  var centroids = useRef({});
+  var posRef = useRef({});
+  var heading = useRef({});
   var timers = useRef([]);
+  var viewRef = useRef(view || { w:1000, h:600, scale:1 });
+  viewRef.current = view || viewRef.current;
   var fishKey = fishList.map(function(f){ return f.id; }).join(",");
 
   useEffect(function() {
-    setPositions(function(prev) {
-      var next = {};
-      fishList.forEach(function(f) {
-        if (prev[f.id]) { next[f.id] = prev[f.id]; return; }
-        var sp = SPECIES[f.speciesId];
-        var yMin = sp ? sp.yMin : 0.1;
-        var yMax = sp ? sp.yMax : 0.9;
-        next[f.id] = { x: 0.1 + Math.random()*0.78, y: yMin + Math.random()*(yMax-yMin), facing: Math.random()>0.5?1:-1 };
-      });
-      return next;
+    var next = {};
+    fishList.forEach(function(f) {
+      if (posRef.current[f.id]) { next[f.id] = posRef.current[f.id]; return; }
+      var sp = SPECIES[f.speciesId];
+      var yMin = sp ? sp.yMin : 0.1; var yMax = sp ? sp.yMax : 0.9;
+      next[f.id] = { x: 0.1 + Math.random()*0.78, y: yMin + Math.random()*(yMax-yMin), facing: Math.random()>0.5?1:-1, dur: 0 };
     });
+    posRef.current = next;
+    setPositions(next);
   }, [fishKey]);
 
   useEffect(function() {
-    timers.current.forEach(function(t) { clearInterval(t.iv); clearTimeout(t.to); });
+    timers.current.forEach(function(t) { clearTimeout(t); });
     timers.current = [];
+    if (powerMode === "rest") return;
+    var alive = true;
+    function later(fn, ms) { var t = setTimeout(function(){ if (alive) fn(); }, ms); timers.current.push(t); }
+    function commit(updates) {
+      var next = Object.assign({}, posRef.current, updates);
+      posRef.current = next;
+      setPositions(next);
+    }
+    // Plan one hop from (x,y). Returns { x, y, dir, dur }.
+    function planHop(key, sp, x, y) {
+      var m = motionFor(sp);
+      var v = viewRef.current;
+      var bodyPx = Math.max(6, sp.size * (v.scale || 1));
+      var dir = heading.current[key] || (Math.random() > 0.5 ? 1 : -1);
+      if (Math.random() < 0.3) dir = -dir;
+      var distPx = rnd(m.hop[0], m.hop[1]) * bodyPx;
+      var dxF = distPx / Math.max(200, v.w);
+      var nx = x + dir*dxF;
+      if (nx < 0.04 || nx > 0.96) { dir = -dir; nx = x + dir*dxF; }
+      if (sp.beh === "glass") { // hug the side glass, crawl mostly up and down
+        if (x > 0.12 && x < 0.88) { nx = x < 0.5 ? rnd(0.02,0.06) : rnd(0.94,0.98); dir = nx < x ? -1 : 1; }
+        else nx = x + (Math.random()-0.5)*0.01;
+      }
+      nx = Math.max(0.02, Math.min(0.98, nx));
+      var dyF = (Math.random()-0.5)*2 * m.vy * distPx / Math.max(150, v.h);
+      var ny = Math.max(sp.yMin, Math.min(sp.yMax, y + dyF));
+      if (sp.beh === "surface" && Math.random() < 0.5) ny = Math.max(sp.yMin, Math.min(sp.yMax, sp.yMin + Math.random()*(sp.yMax-sp.yMin)*0.4));
+      var realPx = Math.hypot((nx-x)*v.w, (ny-y)*v.h);
+      var dur = Math.max(600, realPx / (m.bl*bodyPx) * 1000);
+      heading.current[key] = dir;
+      return { x:nx, y:ny, dir:dir, dur:Math.round(dur), rest: rnd(m.rest[0], m.rest[1]) * restMul };
+    }
+
     var bySpecies = {};
-    fishList.forEach(function(f) {
-      if (!bySpecies[f.speciesId]) bySpecies[f.speciesId] = [];
-      bySpecies[f.speciesId].push(f);
-    });
+    fishList.forEach(function(f) { (bySpecies[f.speciesId] = bySpecies[f.speciesId] || []).push(f); });
     Object.keys(bySpecies).forEach(function(spId) {
-      var group = bySpecies[spId];
-      var sp = SPECIES[spId];
+      var group = bySpecies[spId]; var sp = SPECIES[spId];
       if (!sp) return;
-      var beh = sp.beh;
-      if (beh === "school" || beh === "bottom-school") {
-        if (!centroids.current[spId]) centroids.current[spId] = { x:0.2+Math.random()*0.6, y:sp.yMin+Math.random()*(sp.yMax-sp.yMin), dx:1 };
-        var moveCentroid = function() {
-          var c = centroids.current[spId];
-          var nx = Math.max(0.06, Math.min(0.88, c.x + (Math.random()-0.42)*0.22));
-          var ny = sp.yMin + Math.random()*(sp.yMax-sp.yMin);
-          var dx = nx > c.x ? 1 : -1;
-          centroids.current[spId] = { x:nx, y:ny, dx:dx };
-          setPositions(function(prev) {
-            var next = Object.assign({}, prev);
-            group.forEach(function(f, i) {
-              var ox = (i%3-1)*0.055 + (Math.random()-0.5)*0.04;
-              var oy = (Math.floor(i/3)-0.5)*0.042 + (Math.random()-0.5)*0.02;
-              next[f.id] = { x: Math.max(0.02, Math.min(0.96, nx+ox)), y: Math.max(sp.yMin, Math.min(sp.yMax, ny+oy)), facing: dx };
-            });
-            return next;
+      if ((sp.beh === "school" || sp.beh === "bottom-school") && group.length > 1) {
+        // School: one leader point; members keep a stable slot around it.
+        var first = posRef.current[group[0].id] || { x:0.5, y:(sp.yMin+sp.yMax)/2 };
+        var c = { x:first.x, y:first.y };
+        var v0 = viewRef.current; var body = sp.size*(v0.scale||1);
+        var slots = group.map(function(f, i) {
+          var ring = Math.sqrt(i+1) * body * 0.9;
+          var ang = i * 2.39996;
+          return { ox: Math.cos(ang)*ring*1.4/Math.max(200,v0.w), oy: Math.sin(ang)*ring*0.6/Math.max(150,v0.h) };
+        });
+        var stepSchool = function() {
+          var hop = planHop("s:"+spId, sp, c.x, c.y);
+          c = { x:hop.x, y:hop.y };
+          var upd = {};
+          group.forEach(function(f, i) {
+            var sl = slots[i];
+            var jx = (Math.random()-0.5)*0.008, jy = (Math.random()-0.5)*0.008;
+            upd[f.id] = {
+              x: Math.max(0.02, Math.min(0.98, c.x + sl.ox + jx)),
+              y: Math.max(sp.yMin, Math.min(sp.yMax, c.y + sl.oy + jy)),
+              facing: hop.dir, dur: Math.round(hop.dur * rnd(0.9, 1.12)),
+            };
           });
+          commit(upd);
+          later(stepSchool, hop.dur + hop.rest);
         };
-        var to = setTimeout(moveCentroid, Math.random()*600);
-        var iv = setInterval(moveCentroid, sp.speed*0.9 + Math.random()*800);
-        timers.current.push({ iv:iv, to:to });
+        later(stepSchool, rnd(200, 1500));
       } else {
-        group.forEach(function(f, fi) {
-          var move = function() {
-            setPositions(function(prev) {
-              var curr = prev[f.id];
-              if (!curr) return prev;
-              var nx = 0.05 + Math.random()*0.88;
-              var ny = sp.yMin + Math.random()*(sp.yMax-sp.yMin);
-              if (beh === "glass") nx = Math.random()<0.38 ? Math.random()*0.07 : (Math.random()>0.62 ? 0.92+Math.random()*0.07 : nx);
-              if (beh === "surface") ny = sp.yMin + Math.random()*(sp.yMax-sp.yMin)*0.55;
-              var next = Object.assign({}, prev);
-              next[f.id] = { x:nx, y:ny, facing: nx > curr.x ? 1 : -1 };
-              return next;
-            });
+        group.forEach(function(f) {
+          var step = function() {
+            var cur = posRef.current[f.id]; if (!cur) return;
+            var hop = planHop(f.id, sp, cur.x, cur.y);
+            var upd = {}; upd[f.id] = { x:hop.x, y:hop.y, facing: Math.abs(hop.x-cur.x) > 0.002 ? hop.dir : cur.facing, dur:hop.dur };
+            commit(upd);
+            later(step, hop.dur + hop.rest);
           };
-          var to2 = setTimeout(move, fi*320 + Math.random()*650);
-          var iv2 = setInterval(move, sp.speed + Math.random()*1300);
-          timers.current.push({ iv:iv2, to:to2 });
+          later(step, rnd(300, 4000));
         });
       }
     });
-    return function() { timers.current.forEach(function(t){ clearInterval(t.iv); clearTimeout(t.to); }); };
-  }, [fishKey]);
+    return function() { alive = false; timers.current.forEach(function(t){ clearTimeout(t); }); };
+  }, [fishKey, powerMode]);
 
   return positions;
+}
+
+/* Fish are moved with GPU-composited transforms instead of animating
+   left/top, which forced layout + repaint of the tank on every frame. */
+function useElementSize(ref) {
+  var [size, setSize] = useState({ w:0, h:0 });
+  useEffect(function() {
+    var el = ref.current; if (!el) return;
+    function measure() { setSize({ w: el.clientWidth, h: el.clientHeight }); }
+    measure();
+    if (typeof ResizeObserver === "undefined") { window.addEventListener("resize", measure); return function(){ window.removeEventListener("resize", measure); }; }
+    var ro = new ResizeObserver(measure); ro.observe(el);
+    return function() { ro.disconnect(); };
+  }, []);
+  return size;
+}
+
+function FishLayer(props) {
+  var fishList = props.fishList; var positions = props.positions; var size = props.size;
+  var scale = props.scale || 1; var onFishClick = props.onFishClick;
+  if (!size.w) return null;
+  return (
+    <div style={{position:"absolute",inset:0,pointerEvents:"none",zIndex:10}}>
+      {fishList.map(function(f) {
+        var pos = positions[f.id]; if (!pos) return null;
+        var sp = SPECIES[f.speciesId]; if (!sp) return null;
+        var FC = FISH_COMPS[f.speciesId]; if (!FC) return null;
+        var sc = scale * STAGE_SCALE[getStage(f.age || 0)];
+        var tx = Math.round(pos.x*size.w), ty = Math.round(pos.y*size.h);
+        return (
+          <div key={f.id} onClick={onFishClick ? function(e){ e.stopPropagation(); onFishClick(f); } : undefined}
+            style={{position:"absolute", left:0, top:0, willChange:"transform",
+              transform:"translate3d("+tx+"px,"+ty+"px,0) translate(-50%,-50%)",
+              transition: pos.dur ? "transform "+pos.dur+"ms cubic-bezier(0.37,0,0.63,1)" : "none",
+              pointerEvents:onFishClick?"auto":"none", cursor:onFishClick?"pointer":"default"}}>
+            <FC size={sp.size*sc} flip={pos.facing===-1} color={f.color}/>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 /* ─── 3D BUTTON ──────────────────────────────────────────────────────────── */
@@ -844,7 +987,7 @@ function Btn(props) {
 }
 
 /* ─── TANK SCENERY COMPONENTS ────────────────────────────────────────────── */
-function TankBG(props) {
+var TankBG = memo(function TankBG(props) {
   var W2 = props.W; var H = props.H;
   return (
     <div style={{position:"absolute",inset:0}}>
@@ -857,19 +1000,19 @@ function TankBG(props) {
       </svg>
       <div style={{position:"absolute",inset:0,pointerEvents:"none",zIndex:1,overflow:"hidden"}}>
         {[{x:"20%",w:20,dur:3.8,del:0},{x:"45%",w:30,dur:4.6,del:1.2},{x:"70%",w:16,dur:3.2,del:2.4},{x:"85%",w:11,dur:5,del:0.8}].map(function(r,i){
-          return <div key={i} style={{position:"absolute",top:0,left:r.x,width:r.w,height:"100%",background:"linear-gradient(180deg,rgba(120,220,200,0.09) 0%,transparent 100%)",animation:"lray "+r.dur+"s ease-in-out "+r.del+"s infinite"}}/>;
+          return <div key={i} className="amb" style={{position:"absolute",top:0,left:r.x,width:r.w,height:"100%",background:"linear-gradient(180deg,rgba(120,220,200,0.09) 0%,transparent 100%)",animation:"lray "+r.dur+"s ease-in-out "+r.del+"s infinite"}}/>;
         })}
       </div>
       <div style={{position:"absolute",top:0,left:0,right:0,height:72,pointerEvents:"none",overflow:"hidden",zIndex:2}}>
-        <div style={{position:"absolute",top:-22,left:"8%",width:150,height:88,background:"radial-gradient(ellipse,rgba(100,220,200,0.14) 0%,transparent 70%)",animation:"causticA 4.4s ease-in-out infinite",borderRadius:"50%"}}/>
-        <div style={{position:"absolute",top:-18,left:"55%",width:180,height:80,background:"radial-gradient(ellipse,rgba(80,200,220,0.11) 0%,transparent 70%)",animation:"causticB 5.9s ease-in-out infinite",borderRadius:"50%"}}/>
+        <div className="amb" style={{position:"absolute",top:-22,left:"8%",width:150,height:88,background:"radial-gradient(ellipse,rgba(100,220,200,0.14) 0%,transparent 70%)",animation:"causticA 4.4s ease-in-out infinite",borderRadius:"50%"}}/>
+        <div className="amb" style={{position:"absolute",top:-18,left:"55%",width:180,height:80,background:"radial-gradient(ellipse,rgba(80,200,220,0.11) 0%,transparent 70%)",animation:"causticB 5.9s ease-in-out infinite",borderRadius:"50%"}}/>
         <div style={{position:"absolute",top:0,left:0,right:0,height:9,background:"linear-gradient(90deg,rgba(100,220,200,0.07),rgba(60,200,220,0.16),rgba(100,220,200,0.06))"}}/>
       </div>
     </div>
   );
-}
+});
 
-function BackStems(props) {
+var BackStems = memo(function BackStems(props) {
   var W2 = props.W; var H = props.H; var count = props.count || 13;
   var stems = useRef(null);
   if (!stems.current) {
@@ -885,26 +1028,30 @@ function BackStems(props) {
   }
   return (
     <div style={{position:"absolute",inset:0,pointerEvents:"none",zIndex:2}}>
-      <svg width={W2} height={H} style={{position:"absolute",inset:0,overflow:"visible",pointerEvents:"none"}}>
-        {stems.current.map(function(s,i) {
-          var baseY = Math.round(H*0.87); var topY = Math.round(H*(1-s.h));
-          var mid1X = s.x+s.bend; var mid1Y = Math.round(H*0.55);
-          var mid2X = s.x + Math.round(s.bend*0.5);
-          var leaf1X = mid2X+5; var leaf1Y = topY-8; var leaf2X = mid2X-3; var leaf2Y = topY-18;
-          var scolor = "rgba(15,"+s.g+","+s.b+","+s.op+")";
-          return (
-            <g key={i} style={{transformOrigin:s.x+"px "+baseY+"px", animation:s.sway+" "+s.dur+"s ease-in-out infinite", animationDelay:s.delay+"s"}}>
+      {stems.current.map(function(s,i) {
+        var baseY = Math.round(H*0.87); var topY = Math.round(H*(1-s.h));
+        var mid1X = s.x+s.bend; var mid1Y = Math.round(H*0.55);
+        var mid2X = s.x + Math.round(s.bend*0.5);
+        var leaf1X = mid2X+5; var leaf1Y = topY-8; var leaf2X = mid2X-3; var leaf2Y = topY-18;
+        var scolor = "rgba(15,"+s.g+","+s.b+","+s.op+")";
+        var minX = Math.min(s.x, mid1X, mid2X, leaf1X, leaf2X) - 4;
+        var maxX = Math.max(s.x, mid1X, mid2X, leaf1X, leaf2X) + 4;
+        var minY = leaf2Y - 4; var w = maxX - minX; var h = baseY - minY + 2;
+        return (
+          <div key={i} className="amb" style={{position:"absolute", left:minX, top:minY, width:w, height:h, willChange:"transform",
+              transformOrigin:(s.x-minX)+"px "+(baseY-minY)+"px", animation:s.sway+" "+s.dur+"s ease-in-out infinite", animationDelay:s.delay+"s"}}>
+            <svg width={w} height={h} viewBox={minX+" "+minY+" "+w+" "+h} style={{display:"block",overflow:"visible"}}>
               <path d={"M"+s.x+","+baseY+" Q"+mid1X+","+mid1Y+" "+mid2X+","+topY} stroke={scolor} strokeWidth={s.sw} fill="none" strokeLinecap="round"/>
               <path d={"M"+mid2X+","+topY+" Q"+leaf1X+","+leaf1Y+" "+leaf2X+","+leaf2Y} stroke={scolor} strokeWidth="2" fill="none" strokeLinecap="round"/>
-            </g>
-          );
-        })}
-      </svg>
+            </svg>
+          </div>
+        );
+      })}
     </div>
   );
-}
+});
 
-function Bubbles(props) {
+var Bubbles = memo(function Bubbles(props) {
   var bubblerX = props.bubblerX;
   var bubs = useRef(null);
   if (!bubs.current) {
@@ -916,14 +1063,14 @@ function Bubbles(props) {
   return (
     <div style={{position:"absolute",inset:0,pointerEvents:"none",zIndex:3}}>
       {bubs.current.map(function(b,i) {
-        return <div key={i} style={{position:"absolute", bottom:(28+(i*13)%55)+"px", left:b.xPct+"%", width:b.size, height:b.size, borderRadius:"50%", background:"rgba(180,240,255,0.52)", border:"0.5px solid rgba(200,255,255,0.52)", animation:"bubUp "+b.dur+"s ease-in "+b.delay+"s infinite"}}/>;
+        return <div key={i} className="bub" style={{position:"absolute", bottom:(28+(i*13)%55)+"px", left:b.xPct+"%", width:b.size, height:b.size, borderRadius:"50%", background:"rgba(180,240,255,0.52)", border:"0.5px solid rgba(200,255,255,0.52)", animation:"bubUp "+b.dur+"s ease-in "+b.delay+"s infinite"}}/>;
       })}
       {bubblerX != null && [0,1,2,3,4].map(function(i) {
-        return <div key={"b"+i} style={{position:"absolute", bottom:"13%", left:bubblerX+"%", width:1.4+(i%2)*1.3, height:1.4+(i%2)*1.3, borderRadius:"50%", background:"rgba(200,248,255,0.65)", animation:"bubUp "+(1.5+(i*0.38))+"s ease-in "+(i*0.3)+"s infinite"}}/>;
+        return <div key={"b"+i} className="bub" style={{position:"absolute", bottom:"13%", left:bubblerX+"%", width:1.4+(i%2)*1.3, height:1.4+(i%2)*1.3, borderRadius:"50%", background:"rgba(200,248,255,0.65)", animation:"bubUp "+(1.5+(i*0.38))+"s ease-in "+(i*0.3)+"s infinite"}}/>;
       })}
     </div>
   );
-}
+});
 
 function TankRim(props) {
   var W2 = props.W; var H = props.H; var compact = props.compact;
@@ -952,7 +1099,7 @@ function TankRim(props) {
         <rect x={W2-rimW} y={rimW} width={rimW} height={innerH} fill="url(#rimRight)"/>
         <rect x={rimW} y={rimW} width={innerW} height={innerH} fill="none" stroke="rgba(120,220,255,0.2)" strokeWidth="1.5"/>
         <rect x={rimW+2} y={rimW+2} width={innerW-4} height={innerH-4} fill="none" stroke="rgba(180,240,255,0.08)" strokeWidth="1"/>
-        <rect x={rimW} y="2" width={innerW} height={rimW-4} fill="rgba(255,255,255,0.04)" style={{animation:"swayA 4s ease-in-out infinite"}}/>
+        <rect x={rimW} y="2" width={innerW} height={rimW-4} fill="rgba(255,255,255,0.04)" className="amb" style={{animation:"swayA 4s ease-in-out infinite"}}/>
       </svg>
       {[{top:4,left:4},{top:4,right:4},{bottom:4,left:4},{bottom:4,right:4}].map(function(pos,i) {
         return <div key={i} style={Object.assign({position:"absolute",width:compact?7:10,height:compact?7:10,borderRadius:"50%",background:"radial-gradient(circle at 35% 35%,#8A6030,#3A1808)",boxShadow:"0 1px 3px rgba(0,0,0,0.6)",zIndex:31},pos)}/>;
@@ -961,25 +1108,28 @@ function TankRim(props) {
   );
 }
 
-function TankPlants(props) {
+var TankPlants = memo(function TankPlants(props) {
   var plants = props.plants; var W2 = props.W; var H = props.H;
   var onPlantClick = props.onPlantClick; var popupId = props.popupId;
   if (!plants || plants.length === 0) return null;
   return (
-    <div style={{position:"absolute",inset:0,pointerEvents:"none",zIndex:7}}>
+    <div style={{position:"absolute",inset:0,pointerEvents:"none"}}>
       {plants.map(function(p) {
         var pInfo = PLANTS[p.type];
         if (!pInfo) return null;
-        var yBase;
-        if (pInfo.layer === "float") yBase = H*0.04;
-        else if (pInfo.layer === "back") yBase = H*0.14;
-        else if (pInfo.layer === "mid") yBase = H*0.56;
-        else yBase = H*0.84;
+        // Roots sit in the gravel (its top edge is at 88%). Back and mid plants
+        // are drawn behind the gravel strip so their bases are buried; carpet
+        // sits on top of it; floaters hang from the surface.
+        var top, shift = "translateY(-100%)", z = 7;
+        if (pInfo.layer === "float") { top = "8px"; shift = "translateY(0)"; z = 9; }
+        else if (pInfo.layer === "back") top = "90%";
+        else if (pInfo.layer === "mid") top = "91.5%";
+        else { top = "89.3%"; z = 9; }
         var xPx = p.x*(W2-60)+20;
         var isActive = popupId === p.id;
         return (
           <div key={p.id} onClick={function(e){ e.stopPropagation(); if(onPlantClick) onPlantClick(p.id); }}
-            style={{position:"absolute",left:xPx,top:yBase,transform:"translateX(-50%) translateY(-100%)",cursor:"pointer",pointerEvents:"auto",zIndex:isActive?20:7}}>
+            style={{position:"absolute",left:xPx,top:top,transform:"translateX(-50%) "+shift,cursor:"pointer",pointerEvents:"auto",zIndex:isActive?20:z}}>
             <PlantSVG type={p.type} stage={p.growthStage} pid={Math.round(p.id)%999} hl={isActive}/>
             {p.growing && <div style={{position:"absolute",top:-8,left:"50%",transform:"translateX(-50%)",fontSize:7,color:"#80FF80",textShadow:"0 0 5px rgba(100,255,100,0.9)",userSelect:"none",pointerEvents:"none"}}>▲</div>}
             {p.growthStage >= 3 && !p.growing && <div style={{position:"absolute",top:-8,left:"50%",transform:"translateX(-50%)",fontSize:7,color:"#FFD060",textShadow:"0 0 5px rgba(255,200,0,0.8)",userSelect:"none",pointerEvents:"none"}}>✦</div>}
@@ -989,7 +1139,7 @@ function TankPlants(props) {
       })}
     </div>
   );
-}
+});
 
 function PlantPopup(props) {
   var plant = props.plant; var onGrow = props.onGrow; var onSpread = props.onSpread;
@@ -1144,7 +1294,7 @@ function DecoBubbler() {
 
 var DECO_COMPS = { bubbler:DecoBubbler, castle:DecoCastle, chest:DecoChest, driftwood:DecoDriftwood, rocks:DecoRocks, skull:DecoSkull, column:DecoColumn, crystal:DecoCrystal };
 
-function TankDecos(props) {
+var TankDecos = memo(function TankDecos(props) {
   var decos = props.decos; var W2 = props.W; var H = props.H;
   var [chestOpen, setChestOpen] = useState({});
   useEffect(function() {
@@ -1159,9 +1309,9 @@ function TankDecos(props) {
         var info = DECOS[d.type];
         if (!info) return null;
         var xPx = d.x*(W2-90)+25;
-        var yBase = H*0.88;
-        if (d.type === "column" || d.type === "crystal") yBase = H*0.85;
-        if (d.type === "driftwood") yBase = H*0.92;
+        var yBase = "89%";
+        if (d.type === "column" || d.type === "crystal") yBase = "87%";
+        if (d.type === "driftwood") yBase = "92%";
         var DC = DECO_COMPS[d.type];
         if (!DC) return null;
         return (
@@ -1172,7 +1322,7 @@ function TankDecos(props) {
       })}
     </div>
   );
-}
+});
 
 /* ─── TANK DISPLAY ───────────────────────────────────────────────────────── */
 function TankDisplay(props) {
@@ -1182,9 +1332,13 @@ function TankDisplay(props) {
   var onPlantClick = props.onPlantClick; var popupId = props.popupId;
   var onFishClick = props.onFishClick;
 
-  var positions = useBehaviorPositions(fishList);
   var H = compact ? 158 : 295; var W2 = 520;
   var rimW = compact ? 8 : 14;
+  var powerMode = usePowerMode();
+  var innerRef = useRef(null);
+  var inner = useElementSize(innerRef);
+  var fishScale = compact ? 0.6 : 1;
+  var positions = useBehaviorPositions(fishList, powerMode, { w: inner.w || W2, h: inner.h || H, scale: fishScale });
   var hasBubbler = decos.some(function(d){ return d.type === "bubbler"; });
   var bubblerDeco = null;
   for (var di=0; di<decos.length; di++) { if (decos[di].type === "bubbler") { bubblerDeco = decos[di]; break; } }
@@ -1203,31 +1357,14 @@ function TankDisplay(props) {
   }, [compact, onSelect]);
 
   return (
-    <div onClick={handleClick} style={{position:"relative",width:"100%",height:H,borderRadius:compact?10:18,overflow:"hidden",cursor:compact?"pointer":"default",flexShrink:0}}>
-      <div style={{position:"absolute",left:rimW,top:rimW,right:rimW,bottom:rimW,overflow:"hidden",borderRadius:4}}>
+    <div onClick={handleClick} className={"pm-"+powerMode} style={{position:"relative",width:"100%",height:H,borderRadius:compact?10:18,overflow:"hidden",cursor:compact?"pointer":"default",flexShrink:0}}>
+      <div ref={innerRef} style={{position:"absolute",left:rimW,top:rimW,right:rimW,bottom:rimW,overflow:"hidden",borderRadius:4}}>
         <TankBG W={W2} H={H}/>
         <BackStems W={W2} H={H} count={compact?7:13}/>
         <TankDecos decos={decos} W={W2} H={H}/>
         <TankPlants plants={plants} onPlantClick={onPlantClick} W={W2} H={H} popupId={popupId}/>
         <Bubbles bubblerX={bubblerX}/>
-        {fishList.map(function(f) {
-          var pos = positions[f.id];
-          if (!pos) return null;
-          var sp = SPECIES[f.speciesId];
-          if (!sp) return null;
-          var FC = FISH_COMPS[f.speciesId];
-          if (!FC) return null;
-          var stage = getStage(f.age || 0);
-          var sc = (compact ? 0.6 : 1) * STAGE_SCALE[stage];
-          return (
-            <div key={f.id} onClick={onFishClick ? function(e){ e.stopPropagation(); onFishClick(f); } : undefined}
-              style={{position:"absolute", left:pct(pos.x*100), top:pct(pos.y*100), transform:"translateX(-50%) translateY(-50%)",
-                transition:"left "+sp.speed+"ms cubic-bezier(0.42,0,0.58,1),top "+Math.round(sp.speed*0.78)+"ms ease-in-out",
-                pointerEvents:onFishClick?"auto":"none", zIndex:10, cursor:onFishClick?"pointer":"default"}}>
-              <FC size={sp.size*sc} flip={pos.facing===-1} color={f.color}/>
-            </div>
-          );
-        })}
+        <FishLayer fishList={fishList} positions={positions} size={inner} scale={fishScale} onFishClick={onFishClick}/>
         {ripples.map(function(r) {
           return (
             <div key={r.id} style={{position:"absolute",left:r.x,top:r.y,width:0,height:0,zIndex:14,pointerEvents:"none"}}>
@@ -1271,8 +1408,9 @@ function useAudio() {
       var hp = ctx.current.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 60;
       src.connect(lp); lp.connect(hp); hp.connect(gain.current); src.start();
       nodes.current.push(src);
+      var myCtx = ctx.current;
       var scheduleBubble = function() {
-        if (!ctx.current) return;
+        if (!ctx.current || ctx.current !== myCtx) return;
         var osc = ctx.current.createOscillator(); var g = ctx.current.createGain();
         var bp = ctx.current.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 800+Math.random()*400; bp.Q.value = 12;
         osc.frequency.value = 200+Math.random()*150; osc.type = "sine";
@@ -1369,21 +1507,20 @@ var ZEN_DECOS = [
 ];
 
 export function ZenMode() {
-  var [dims, setDims] = useState({ w: window.innerWidth, h: window.innerHeight });
-  var positions = useBehaviorPositions(ZEN_FISH);
+  var rootRef = useRef(null);
+  var measured = useElementSize(rootRef);
+  var dims = measured.w ? measured : { w: window.innerWidth, h: window.innerHeight };
+  var powerMode = usePowerMode();
+  var ZEN_SCALE = 1.3;
+  var positions = useBehaviorPositions(ZEN_FISH, powerMode, { w: dims.w, h: dims.h, scale: ZEN_SCALE });
   var audio = useAudio();
-  var started = useRef(false);
 
-  useEffect(function() {
-    function onResize() { setDims({ w: window.innerWidth, h: window.innerHeight }); }
-    window.addEventListener("resize", onResize);
-    return function() { window.removeEventListener("resize", onResize); };
-  }, []);
 
+  // Ambient sound only when plugged in.
   useEffect(function() {
-    if (!started.current) { audio.start(); started.current = true; }
-    return function() { audio.stop(); };
-  }, []);
+    if (powerMode === "normal") audio.start(); else audio.stop();
+  }, [powerMode]);
+  useEffect(function() { return function() { audio.stop(); }; }, []);
 
   var W2 = dims.w;
   var H = dims.h;
@@ -1393,31 +1530,14 @@ export function ZenMode() {
   var bubblerX = hasBubbler && bubblerDeco ? bubblerDeco.x*100 : null;
 
   return (
-    <div style={{position:"fixed",inset:0,overflow:"hidden",cursor:"default",background:"#020810"}}>
+    <div ref={rootRef} className={"pm-"+powerMode} style={{position:"fixed",inset:0,overflow:"hidden",cursor:"default",background:"#020810"}}>
       <style>{CSS}</style>
       <TankBG W={W2} H={H}/>
-      <BackStems W={W2} H={H} count={Math.round(W2/38)}/>
+      {measured.w ? <BackStems key={W2+"x"+H} W={W2} H={H} count={Math.round(W2/38)}/> : null}
       <TankDecos decos={ZEN_DECOS} W={W2} H={H}/>
       <TankPlants plants={ZEN_PLANTS} W={W2} H={H}/>
       <Bubbles bubblerX={bubblerX}/>
-      {ZEN_FISH.map(function(f) {
-        var pos = positions[f.id];
-        if (!pos) return null;
-        var sp = SPECIES[f.speciesId];
-        if (!sp) return null;
-        var FC = FISH_COMPS[f.speciesId];
-        if (!FC) return null;
-        var stage = getStage(f.age || 0);
-        var sc = STAGE_SCALE[stage] * 1.3;
-        return (
-          <div key={f.id}
-            style={{position:"absolute", left:pct(pos.x*100), top:pct(pos.y*100), transform:"translateX(-50%) translateY(-50%)",
-              transition:"left "+sp.speed+"ms cubic-bezier(0.42,0,0.58,1),top "+Math.round(sp.speed*0.78)+"ms ease-in-out",
-              pointerEvents:"none", zIndex:10}}>
-            <FC size={sp.size*sc} flip={pos.facing===-1} color={f.color}/>
-          </div>
-        );
-      })}
+      <FishLayer fishList={ZEN_FISH} positions={positions} size={dims} scale={ZEN_SCALE}/>
       <div style={{position:"absolute",bottom:0,left:0,right:0,height:"12%",background:"linear-gradient(180deg,#0C1E14 0%,#080E0A 100%)",borderTop:"1px solid rgba(28,58,36,0.5)",zIndex:8}}/>
       <div style={{position:"absolute",inset:0,background:"linear-gradient(90deg,rgba(120,220,255,0.04) 0%,transparent 5%,transparent 95%,rgba(120,220,255,0.04) 100%)",pointerEvents:"none",zIndex:11}}/>
       <div style={{position:"absolute",top:0,left:0,right:0,height:8,background:"rgba(140,230,255,0.06)",borderBottom:"1px solid rgba(120,215,245,0.1)",zIndex:12}}/>
@@ -1896,7 +2016,7 @@ export default function AquariumGame() {
   /* ── BREEDER PANEL ── */
   function BreederPanel() {
     if (!breederOpen) return null;
-    var breederPos = useBehaviorPositions(breeder);
+    var breederPos = useBehaviorPositions(breeder, "normal", { w:260, h:190, scale:1 });
     var avail = {};
     activeFish.forEach(function(f){ if (!breeder.some(function(b){ return b.id===f.id; })){ if(!avail[f.speciesId]) avail[f.speciesId]=[]; avail[f.speciesId].push(f); } });
     return (
@@ -1917,7 +2037,7 @@ export default function AquariumGame() {
                 var sp = SPECIES[f.speciesId]; if (!sp) return null;
                 var FC = FISH_COMPS[f.speciesId]; if (!FC) return null;
                 return (
-                  <div key={f.id} style={{position:"absolute",left:pct(pos.x*76+12),top:pct(pos.y*60+15),transform:"translateX(-50%) translateY(-50%)",transition:"left "+sp.speed+"ms cubic-bezier(0.42,0,0.58,1),top "+Math.round(sp.speed*0.8)+"ms ease-in-out",pointerEvents:"none",zIndex:10}}>
+                  <div key={f.id} style={{position:"absolute",left:pct(pos.x*76+12),top:pct(pos.y*60+15),transform:"translateX(-50%) translateY(-50%)",transition:pos.dur?("left "+pos.dur+"ms cubic-bezier(0.37,0,0.63,1),top "+pos.dur+"ms cubic-bezier(0.37,0,0.63,1)"):"none",pointerEvents:"none",zIndex:10}}>
                     <FC size={sp.size*0.8} flip={pos.facing===-1} color={f.color}/>
                   </div>
                 );
