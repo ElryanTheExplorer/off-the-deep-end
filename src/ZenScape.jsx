@@ -563,7 +563,7 @@ var TURN_MS = { neon_tetra: 200, ember_tetra: 180, dwarf_gourami: 420, corydoras
 function depthOf(id) { var r = rng(id * 7919 + 13); r(); return r(); }
 function swimCss(sp) {
   if (sp.cat === "snail") return null;
-  if (sp.beh === "bottom" && sp.size > 30) return "zWrig 0.9s";
+  if (sp.beh === "bottom" && sp.size > 30) return null;          // kuhli: KuhliEel animates itself
   if (sp.beh === "school" || sp.beh === "surface") return "zSwim 0.75s";
   if (sp.beh === "bottom-school") return "zSwim 1.1s";
   return "zHover 2.4s";
@@ -583,6 +583,48 @@ function turnFrames(from) {
   return { side: side, front: front };
 }
 
+/* Kuhli loach as an eel: a spine of points carrying a travelling wave (head →
+   tail, amplitude growing toward the tail), redrawn per frame for these few
+   small fish only. Swimming: faster, larger wave. Resting: slow ripple. While
+   turning, the body folds into a C so the flip reads as a bend. */
+function KuhliEel(props) {
+  var size = props.size, L = size * 2.7, T = size * 0.19, seed = props.seed;
+  var body = useRef(null), bands = useRef(null), belly = useRef(null), eye = useRef(null), fin = useRef(null);
+  useEffect(function() {
+    var raf = 0, to = 0, N = 14;
+    function frame(t) {
+      var I = props.hops.current[props.id] || {};
+      var moving = t >= I.start && t < I.end;
+      var turnP = (t >= I.turnStart && t < I.turnStart + I.turnMs) ? (t - I.turnStart) / I.turnMs : -1;
+      var amp = (moving ? 0.075 : 0.03) * L, om = moving ? 9 : 2.2, bend = turnP >= 0 ? Math.sin(Math.PI * turnP) : 0;
+      var pts = [], low = [];
+      for (var i = 0; i <= N; i++) {
+        var u = i / N;
+        var y = amp * (0.15 + 0.85 * u) * Math.sin(u * Math.PI * 2.2 - t / 1000 * om + seed) + bend * L * 0.24 * Math.sin(Math.PI * u);
+        pts.push([L / 2 - u * L, y]); low.push([L / 2 - u * L, y + T * 0.24]);
+      }
+      var d = smooth(pts, true);
+      body.current.setAttribute("d", d); bands.current.setAttribute("d", d); belly.current.setAttribute("d", smooth(low, true));
+      eye.current.setAttribute("cx", n1(pts[0][0] - T * 0.55)); eye.current.setAttribute("cy", n1(pts[0][1] - T * 0.15));
+      fin.current.setAttribute("cx", n1(pts[N][0])); fin.current.setAttribute("cy", n1(pts[N][1]));
+      if (props.live || moving || turnP >= 0) raf = requestAnimationFrame(frame);
+      else to = setTimeout(function() { raf = requestAnimationFrame(frame); }, 400);   // battery + resting: barely update
+    }
+    raf = requestAnimationFrame(frame);
+    return function() { cancelAnimationFrame(raf); clearTimeout(to); };
+  }, [props.live, L]);
+  var vb = (-L / 2 - T * 2) + " " + (-L * 0.25) + " " + (L + T * 4) + " " + (L * 0.5);
+  return (
+    <svg width={L + T * 4} height={L * 0.5} viewBox={vb} style={{display:"block", overflow:"visible"}}>
+      <ellipse ref={fin} rx={T * 0.9} ry={T * 0.6} fill="rgba(220,150,70,0.6)"/>
+      <path ref={body} stroke="#e4a146" strokeWidth={T} fill="none" strokeLinecap="round"/>
+      <path ref={belly} stroke="#f3d08a" strokeWidth={T * 0.42} fill="none" strokeLinecap="round" opacity="0.9"/>
+      <path ref={bands} stroke="#3b2412" strokeWidth={T * 1.02} fill="none" strokeDasharray={n1(L * 0.06) + "," + n1(L * 0.085)} opacity="0.85"/>
+      <circle ref={eye} r={Math.max(0.8, T * 0.16)} fill="#120a04"/>
+    </svg>
+  );
+}
+
 function ZenFishLayer(props) {
   var fish = props.fish, positions = props.positions, W = props.W, H = props.H;
   var facing = useRef({}), els = useRef({}), hops = useRef({});
@@ -600,7 +642,8 @@ function ZenFishLayer(props) {
     var hopKey = tx + "," + ty, hop = hops.current[f.id];
     if (!hop || hop.key !== hopKey) {
       var turning = prev !== undefined && prev !== face;
-      hop = hops.current[f.id] = { key: hopKey, delay: turning ? Math.round(turnMs * 0.55) + 60 : 0 };
+      var now = performance.now(), dl = turning ? Math.round(turnMs * 0.55) + 60 : 0;
+      hop = hops.current[f.id] = { key: hopKey, delay: dl, start: now + dl, end: now + dl + (pos.dur || 0), turnStart: turning ? now : -1e9, turnMs: turnMs };
       if (turning) turned.push({ id: f.id, from: prev, ms: turnMs });
     }
     var delay = hop.delay;
@@ -614,7 +657,9 @@ function ZenFishLayer(props) {
         <div className={swim ? "amb" : ""} style={swim ? {animation: swim + " ease-in-out infinite", animationDelay: (-(f.id % 7) * 0.31) + "s"} : null}>
           <div ref={function(el) { if (el) { els.current[f.id] = els.current[f.id] || {}; els.current[f.id].side = el; } }}
             style={{position:"absolute", left:0, top:0, transformOrigin:"0 0", transform:"scaleX(" + (prev === undefined ? face : prev) + ")"}}>
-            <div style={{transform:"translate(-50%,-50%)"}}><FC size={size} color={f.color}/></div>
+            <div style={{transform:"translate(-50%,-50%)"}}>{f.speciesId === "kuhli_loach"
+              ? <KuhliEel size={size} id={f.id} hops={hops} seed={f.id * 1.7} live={props.live}/>
+              : <FC size={size} color={f.color}/>}</div>
           </div>
           <div ref={function(el) { if (el) { els.current[f.id] = els.current[f.id] || {}; els.current[f.id].front = el; els.current[f.id].noFront = noFront; } }}
             style={{position:"absolute", left: -bw / 2, top: -bh / 2, width: bw, height: bh, borderRadius:"50%", opacity: 0,
@@ -732,7 +777,7 @@ export default function ZenScape() {
           <Par f={0.62}><BakedLayer canvas={dyn.mid} dpr={dpr} x={-B.OV} y={0}/></Par>
           <Par f={0.85}><BakedLayer canvas={B.front.img} dpr={dpr} x={-B.OV} y={B.front.y0}/></Par>
           <Par f={0.8}><BakedLayer canvas={dyn.amb} dpr={dpr} x={-B.OV} y={0}/></Par>
-          <Par f={0.7}><ZenFishLayer fish={ZEN_FISH} positions={positions} W={W} H={H}/></Par>
+          <Par f={0.7}><ZenFishLayer fish={ZEN_FISH} positions={positions} W={W} H={H} live={powerMode === "normal"}/></Par>
           <Par f={0.75}>
             <BakedLayer canvas={B.roots.img} dpr={dpr} x={-B.OV} y={B.roots.y0}/>
             <BakedLayer canvas={B.surf.img} dpr={dpr} x={-B.OV} y={0}/>
