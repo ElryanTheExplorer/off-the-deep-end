@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef, useCallback, memo } from "react";
+﻿import { useState, useEffect, useRef, useCallback, memo } from "react";
 
-/* ─── POWER MODE ─────────────────────────────────────────────────────────────
+/* â”€â”€â”€ POWER MODE â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
    "normal": plugged in (or battery state unknown, e.g. Firefox).
    "eco":    on battery, or the OS asks for reduced motion. Ambient CSS
              animation is paused, bubbles hidden, fish move half as often,
@@ -20,6 +20,7 @@ function usePowerMode() {
       var m = "normal";
       if (battery && !battery.charging) m = battery.level <= 0.2 ? "rest" : "eco";
       if (m === "normal" && mq && mq.matches) m = "eco";
+      if (document.hidden) m = "rest";             // not on screen: stop everything
       setMode(m);
     }
     if (navigator.getBattery) {
@@ -31,24 +32,26 @@ function usePowerMode() {
       }).catch(function(){});
     }
     if (mq && mq.addEventListener) mq.addEventListener("change", update);
+    document.addEventListener("visibilitychange", update);
     update();
     return function() {
       dead = true;
       if (battery) { battery.removeEventListener("chargingchange", update); battery.removeEventListener("levelchange", update); }
       if (mq && mq.removeEventListener) mq.removeEventListener("change", update);
+      document.removeEventListener("visibilitychange", update);
     };
   }, []);
   return mode;
 }
 
-/* ─── SAFE STRING HELPERS ───────────────────────────────────────────────── */
+/* â”€â”€â”€ SAFE STRING HELPERS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 function px(n) { return n + "px"; }
 function pct(n) { return n + "%"; }
 function grad(a, b) { return "linear-gradient(135deg," + a + "," + b + ")"; }
 function grad180(a, b) { return "linear-gradient(180deg," + a + " 0%," + b + " 100%)"; }
 function rgb(r, g, b, a) { return "rgba(" + r + "," + g + "," + b + "," + a + ")"; }
 
-/* ─── THEME ─────────────────────────────────────────────────────────────── */
+/* â”€â”€â”€ THEME â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 var W = "#140A02";
 var WL = "#1E0D04";
 var WM = "#2C1206";
@@ -62,7 +65,7 @@ var MUTED = "rgba(240,225,195,0.40)";
 var TEAL = "#1AA890";
 var ACC = "#28C4A8";
 
-/* ─── SEEDED RNG ─────────────────────────────────────────────────────────── */
+/* â”€â”€â”€ SEEDED RNG â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 function makeLCG(seed) {
   var s = (seed ^ 0x5DEECE66D) >>> 0;
   return function() {
@@ -71,7 +74,7 @@ function makeLCG(seed) {
   };
 }
 
-/* ─── SHRIMP GENETICS ────────────────────────────────────────────────────── */
+/* â”€â”€â”€ SHRIMP GENETICS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 var SCOLS = {
   red:    { f:"#E02828", h:"#FF6050", d:"#A01010" },
   blue:   { f:"#2050D8", h:"#5888FF", d:"#102060" },
@@ -92,7 +95,7 @@ function breedColor(c1, c2) {
   return SCOL_KEYS[Math.floor(Math.random() * SCOL_KEYS.length)];
 }
 
-/* ─── SPECIES ────────────────────────────────────────────────────────────── */
+/* â”€â”€â”€ SPECIES â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 var SPECIES = {
   cherry_shrimp:  { name:"Cherry Shrimp",      price:4,  sell:2,  yMin:.72, yMax:.90, size:16, speed:3200, cat:"shrimp",    beh:"slow",         desc:"Color-morphing algae grazers. Genetics-based breeding." },
   amano_shrimp:   { name:"Amano Shrimp",        price:6,  sell:3,  yMin:.68, yMax:.93, size:22, speed:3400, cat:"shrimp",    beh:"slow",         desc:"Transparent algae powerhouse. Larger than cherry." },
@@ -105,7 +108,7 @@ var SPECIES = {
   zebra_danio:    { name:"Zebra Danio",         price:3,  sell:1,  yMin:.04, yMax:.40, size:17, speed:1400, cat:"fish",      beh:"school",       desc:"Active striped surface schooler. Very hardy." },
   cherry_barb:    { name:"Cherry Barb",         price:4,  sell:2,  yMin:.18, yMax:.68, size:17, speed:2200, cat:"fish",      beh:"school",       desc:"Males glow deep red. Peaceful shoaler." },
   corydoras:      { name:"Peppered Corydoras",  price:5,  sell:2,  yMin:.86, yMax:.91, size:22, speed:3800, cat:"fish",      beh:"bottom-school",desc:"Armored bottom schooler. Twitches along substrate." },
-  betta:          { name:"Betta",               price:12, sell:6,  yMin:.08, yMax:.55, size:26, speed:4800, cat:"fish",      beh:"betta",        desc:"Veil-tail splendor. Solo only — fights own species." },
+  betta:          { name:"Betta",               price:12, sell:6,  yMin:.08, yMax:.55, size:26, speed:4800, cat:"fish",      beh:"betta",        desc:"Veil-tail splendor. Solo only â€” fights own species." },
   angelfish:      { name:"Angelfish",           price:14, sell:7,  yMin:.08, yMax:.68, size:34, speed:4200, cat:"fish",      beh:"slow",         desc:"Disc profile, trailing pelvic fins, vertical stripes." },
   goldfish:       { name:"Fancy Goldfish",      price:8,  sell:4,  yMin:.12, yMax:.75, size:28, speed:3600, cat:"fish",      beh:"slow",         desc:"Flowing double tail, metallic scales. Classic." },
   ram_cichlid:    { name:"German Blue Ram",     price:10, sell:5,  yMin:.45, yMax:.85, size:22, speed:4000, cat:"fish",      beh:"solo",         desc:"Jeweled bottom-dweller. Iridescent blue spangles." },
@@ -123,7 +126,7 @@ var SPECIES = {
   assassin_snail: { name:"Assassin Snail",      price:4,  sell:2,  yMin:.87, yMax:.91, size:13, speed:8500, cat:"snail",     beh:"bottom",       desc:"Yellow-brown cone. Hunts pest snails." },
 };
 
-/* ─── FISH GROWTH ────────────────────────────────────────────────────────── */
+/* â”€â”€â”€ FISH GROWTH â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 var STAGE_SCALE = [0.38, 0.64, 1.0];
 var STAGE_LABEL = ["Baby", "Juv.", "Adult"];
 function getStage(age) {
@@ -132,7 +135,7 @@ function getStage(age) {
   return 0;
 }
 
-/* ─── PLANTS ─────────────────────────────────────────────────────────────── */
+/* â”€â”€â”€ PLANTS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 var PLANTS = {
   dwarf_tears:   { name:"Dwarf Baby Tears",    layer:"carpet", price:8,  sell:3, spread:true,  desc:"Dense emerald lawn." },
   monte_carlo:   { name:"Monte Carlo",          layer:"carpet", price:7,  sell:3, spread:true,  desc:"Larger carpet, easier than baby tears." },
@@ -154,9 +157,9 @@ var PLANTS = {
   salvinia:      { name:"Salvinia natans",       layer:"float",  price:5,  sell:2, spread:true,  desc:"Furry paired leaves. Dense cover." },
 };
 var PLANT_LAYERS = ["carpet","mid","back","float"];
-var LAYER_LABEL = { carpet:"🌿 Carpet", mid:"🌱 Midground", back:"🌾 Background", float:"🍀 Floating" };
+var LAYER_LABEL = { carpet:"ðŸŒ¿ Carpet", mid:"ðŸŒ± Midground", back:"ðŸŒ¾ Background", float:"ðŸ€ Floating" };
 
-/* ─── DECOS ──────────────────────────────────────────────────────────────── */
+/* â”€â”€â”€ DECOS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 var DECOS = {
   bubbler:   { name:"Air Bubbler",    price:8,  sell:3, desc:"Produces fine rising bubbles." },
   castle:    { name:"Resin Castle",   price:14, sell:5, desc:"Medieval fortress with archway." },
@@ -168,7 +171,7 @@ var DECOS = {
   crystal:   { name:"Crystal Cave",   price:18, sell:7, desc:"Purple amethyst cluster." },
 };
 
-/* ─── CSS ────────────────────────────────────────────────────────────────── */
+/* â”€â”€â”€ CSS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 var CSS = [
   "@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Lato:wght@300;400;700&display=swap');",
   "*{box-sizing:border-box;margin:0;padding:0;}",
@@ -194,7 +197,7 @@ var CSS = [
   ".pm-eco .bub,.pm-rest .bub{display:none;}",
 ].join("\n");
 
-/* ─── FISH SVGs ──────────────────────────────────────────────────────────── */
+/* â”€â”€â”€ FISH SVGs â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 function FishShrimp(props) {
   var size = props.size || 16; var flip = props.flip; var color = props.color || "red";
   var sc = SCOLS[color] || SCOLS.red;
@@ -255,14 +258,20 @@ function FishVampire(props) {
 function FishNeon(props) {
   var size = props.size || 17; var flip = props.flip;
   return (
-    <svg width={size*2.4} height={size} viewBox="0 0 41 18" style={{transform:flip?"scaleX(-1)":"none",display:"block"}}>
-      <ellipse cx="21" cy="9" rx="13" ry="6.5" fill="#223320"/>
-      <path d="M7,8 Q19,4 35,7.5" stroke="rgba(0,224,255,0.3)" strokeWidth="5.5" fill="none"/>
-      <path d="M7,8 Q19,4 35,7.5" stroke="#00E0FF" strokeWidth="2.4" fill="none" opacity="0.96"/>
-      <ellipse cx="17" cy="12" rx="11.5" ry="4.5" fill="#CC2020" opacity="0.9"/>
-      <path d="M7,9 L1,4 L3.5,9 L1,14 Z" fill="#183015" opacity="0.88"/>
-      <circle cx="32" cy="8.5" r="2" fill="#040806"/>
-      <circle cx="32.6" cy="7.9" r="0.6" fill="rgba(255,255,255,0.9)"/>
+    <svg width={size*2.6} height={size} viewBox="0 0 44 17" style={{transform:flip?"scaleX(-1)":"none",display:"block",overflow:"visible"}}>
+      <defs><clipPath id="neBody"><path d="M8,8.5 C8,5.5 16,3.6 26,3.8 C34,4 39,6 41.5,8.3 C39,10.8 33,12.6 26,12.8 C16,13 8,11.5 8,8.5 Z"/></clipPath></defs>
+      <path d="M9,8.5 L1.5,3.5 C3,6.5 3,10.5 1.5,13.5 Z" fill="rgba(190,205,200,0.35)"/>
+      <path d="M19,4.6 L22.5,0.8 L25.5,4.2 Z" fill="rgba(190,205,200,0.35)"/>
+      <path d="M17,12.2 L20,15.6 L24,12.6 Z" fill="rgba(220,230,230,0.35)"/>
+      <g clipPath="url(#neBody)">
+        <rect x="6" y="0" width="40" height="17" fill="#8e9c8c"/>
+        <rect x="6" y="0" width="40" height="6" fill="#56634f"/>
+        <path d="M6,9 L29,9.4 C27,12.5 18,13.6 6,12.5 Z" fill="#e3262c"/>
+        <ellipse cx="33" cy="11.2" rx="7.5" ry="2" fill="rgba(240,245,248,0.75)"/>
+        <path d="M10,7.6 C18,6.4 28,6.2 38,7.4" stroke="rgba(30,230,255,0.35)" strokeWidth="3.6" fill="none"/>
+        <path d="M10,7.6 C18,6.4 28,6.2 38,7.4" stroke="#22e6ff" strokeWidth="1.7" fill="none"/>
+      </g>
+      <circle cx="37.2" cy="7.6" r="1.7" fill="#06090a"/><circle cx="37.2" cy="7.6" r="1.7" fill="none" stroke="#9fc8d8" strokeWidth="0.5"/><circle cx="37.8" cy="7.1" r="0.5" fill="#fff"/>
     </svg>
   );
 }
@@ -283,12 +292,18 @@ function FishCardinal(props) {
 function FishEmber(props) {
   var size = props.size || 12; var flip = props.flip;
   return (
-    <svg width={size*2.1} height={size} viewBox="0 0 25 15" style={{transform:flip?"scaleX(-1)":"none",display:"block"}}>
-      <ellipse cx="14" cy="7.5" rx="9" ry="5.5" fill="#F06820"/>
-      <ellipse cx="15.5" cy="6" rx="5.5" ry="3" fill="rgba(255,200,70,0.35)"/>
-      <path d="M5,7.5 L0,3.5 L2.5,7.5 L0,11.5 Z" fill="#C04810" opacity="0.82"/>
-      <circle cx="21.5" cy="7" r="1.6" fill="#080400"/>
-      <circle cx="22" cy="6.5" r="0.5" fill="rgba(255,255,255,0.85)"/>
+    <svg width={size*2} height={size} viewBox="0 0 30 15" style={{transform:flip?"scaleX(-1)":"none",display:"block",overflow:"visible"}}>
+      <defs><clipPath id="emBody"><path d="M7,7.5 C7,4.5 13,2.6 20,2.8 C25,3 28,5.2 29,7.4 C28,9.6 25,11.8 20,12.1 C13,12.4 7,10.5 7,7.5 Z"/></clipPath></defs>
+      <path d="M8,7.5 L1.5,3 C2.6,6 2.6,9 1.5,12 Z" fill="rgba(255,110,40,0.55)"/>
+      <path d="M15,3.4 L17.5,0.6 L20,3.2 Z" fill="rgba(255,120,50,0.55)"/>
+      <path d="M13,11.6 L15,14.4 L19,11.8 Z" fill="rgba(255,100,40,0.5)"/><path d="M13,11.6 L15,14.4" stroke="#1a0a05" strokeWidth="0.6"/>
+      <g clipPath="url(#emBody)">
+        <rect x="5" y="0" width="30" height="15" fill="#ff7428"/>
+        <rect x="5" y="0" width="30" height="5" fill="#e0561a"/>
+        <ellipse cx="21" cy="10.2" rx="7" ry="2" fill="rgba(255,190,120,0.6)"/>
+        <ellipse cx="19" cy="5.8" rx="6" ry="1.2" fill="rgba(255,255,255,0.18)"/>
+      </g>
+      <circle cx="25.2" cy="6.8" r="1.4" fill="#120502"/><circle cx="25.2" cy="6.8" r="1.4" fill="none" stroke="#ff9a50" strokeWidth="0.5"/><circle cx="25.7" cy="6.4" r="0.45" fill="#fff"/>
     </svg>
   );
 }
@@ -344,15 +359,29 @@ function FishCherryBarb(props) {
   );
 }
 function FishCorydoras(props) {
-  var size = props.size || 22; var flip = props.flip;
+  // color "albino" draws Kenya's albino corys; default is peppered.
+  var size = props.size || 22; var flip = props.flip; var albino = props.color === "albino";
+  var body = albino ? "#f2d7ca" : "#9c8b68"; var back = albino ? "#e3b9a7" : "#6f6248";
+  var belly = albino ? "#fbefe8" : "#d9c9a2"; var fin = albino ? "rgba(245,200,190,0.55)" : "rgba(150,135,105,0.6)";
+  var eye = albino ? "#c3263c" : "#141008";
+  var spots = [[16,13,1.4],[22,12,1.1],[28,13.5,1.5],[34,12.5,1.2],[19,17,1.2],[26,18,1],[31,17.5,1.3],[37,16.5,1]];
   return (
-    <svg width={size*2.1} height={size} viewBox="0 0 46 26" style={{transform:flip?"scaleX(-1)":"none",display:"block"}}>
-      <ellipse cx="25" cy="17" rx="19" ry="10" fill="#8A7A5A"/>
-      <ellipse cx="25" cy="22" rx="17" ry="6.5" fill="#C4B080" opacity="0.52"/>
-      <path d="M20,6 Q26,2 32,6 L30,11 L22,11 Z" fill="#6A5A3A" opacity="0.78"/>
-      <path d="M6,16 L0,9 L3,16 L0,23 Z" fill="#6A5A3A" opacity="0.88"/>
-      <circle cx="40" cy="11" r="2.8" fill="#2A1A08"/>
-      <circle cx="40.6" cy="10.3" r="0.72" fill="rgba(255,255,255,0.72)"/>
+    <svg width={size*2} height={size*1.17} viewBox="0 0 48 28" style={{transform:flip?"scaleX(-1)":"none",display:"block",overflow:"visible"}}>
+      <defs><clipPath id={albino?"coBodyA":"coBodyP"}><path d="M8,17.5 C8,12.5 14,9.2 24,8.6 C33,8.1 40,10 45,14.5 C46.5,17.5 44.5,21 40,22.2 L14,23.2 C10,22.8 8,20.5 8,17.5 Z"/></clipPath></defs>
+      <path d="M9.5,17 L2,10.5 L5.5,17 L2,23.5 Z" fill={fin}/>
+      <path d="M21,9.2 L24.5,1.5 C27,3.5 30,6.5 31,9 Z" fill={fin}/><path d="M21.5,9 L24.5,1.5" stroke={back} strokeWidth="1"/>
+      <path d="M12,10.8 L14,8 L16,10.4 Z" fill={fin}/>
+      <g clipPath={albino?"url(#coBodyA)":"url(#coBodyP)"}>
+        <rect x="6" y="6" width="42" height="20" fill={body}/>
+        <rect x="6" y="6" width="42" height="7" fill={back}/>
+        <rect x="6" y="19" width="42" height="6" fill={belly}/>
+        <path d="M10,16 C20,14.5 32,14.3 44,15.5" stroke={albino?"rgba(200,130,115,0.45)":"rgba(60,50,35,0.55)"} strokeWidth="0.8" fill="none"/>
+        {!albino && spots.map(function(p,i){ return <circle key={i} cx={p[0]} cy={p[1]} r={p[2]} fill="#3a3020" opacity="0.8"/>; })}
+        <ellipse cx="30" cy="11" rx="10" ry="1.6" fill="rgba(255,255,255,0.2)"/>
+      </g>
+      <path d="M31,19.5 L25.5,25.5 L34,21.5 Z" fill={fin}/>
+      <path d="M44.5,19.5 L47.5,21.5 M44,20.5 L46.5,23" stroke={albino?"#e7b8a8":"#8a7a5a"} strokeWidth="0.6"/>
+      <circle cx="39.8" cy="12.6" r="2.4" fill={eye}/><circle cx="40.5" cy="11.9" r="0.7" fill="rgba(255,255,255,0.85)"/>
     </svg>
   );
 }
@@ -469,46 +498,70 @@ function FishPeaPuffer(props) {
   );
 }
 function FishGourami(props) {
+  // Male dwarf gourami: deep oval body, slanted turquoise bars kept inside the
+  // body outline, blue throat, long low dorsal and anal fins, fan tail and
+  // thread-like pelvic feelers.
   var size = props.size || 24; var flip = props.flip;
+  var bars = [19,24.5,30,35.5,41];
   return (
-    <svg width={size*2.1} height={size} viewBox="0 0 50 26" style={{transform:flip?"scaleX(-1)":"none",display:"block"}}>
-      <ellipse cx="28" cy="13" rx="20" ry="11" fill="#D84020"/>
-      <line x1="8" y1="2" x2="8" y2="24" stroke="#2840C8" strokeWidth="2.2" opacity="0.68"/>
-      <line x1="14" y1="2" x2="14" y2="24" stroke="#1830A0" strokeWidth="2.2" opacity="0.68"/>
-      <line x1="20" y1="2" x2="20" y2="24" stroke="#2840C8" strokeWidth="2.2" opacity="0.68"/>
-      <line x1="26" y1="2" x2="26" y2="24" stroke="#1830A0" strokeWidth="2.2" opacity="0.68"/>
-      <line x1="32" y1="2" x2="32" y2="24" stroke="#2840C8" strokeWidth="2.2" opacity="0.68"/>
-      <line x1="38" y1="2" x2="38" y2="24" stroke="#1830A0" strokeWidth="2.2" opacity="0.68"/>
-      <path d="M16,2 Q26,0 36,4 L34,8 L18,8 Z" fill="#C03018" opacity="0.78"/>
-      <path d="M7,13 L0,7 L3,13 L0,19 Z" fill="#C03018" opacity="0.88"/>
-      <circle cx="43" cy="11.5" r="2.8" fill="#0A0806"/>
-      <circle cx="43.6" cy="10.8" r="0.75" fill="rgba(255,255,255,0.82)"/>
+    <svg width={size*2.3} height={size*1.3} viewBox="0 0 60 34" style={{transform:flip?"scaleX(-1)":"none",display:"block",overflow:"visible"}}>
+      <defs><clipPath id="dgBody"><path d="M14,17 C14,9 25,4.5 37,5 C46,5.5 53,10 55,16 C54,21.5 47,26 37,27 C25,28 14,25 14,17 Z"/></clipPath></defs>
+      <path d="M15,16 C10,10 4,8.5 1.5,10.5 C3,14.5 3,19.5 1.5,23.5 C4,25.5 10,24 15,18 Z" fill="#d9542e" opacity="0.82"/>
+      <path d="M4,12 L12,16 M3.5,17 L12,17 M4,22 L12,18" stroke="#3d7fd8" strokeWidth="0.9" opacity="0.55"/>
+      <path d="M21,8.5 C26,2 38,0.5 47,5.5 L45,8 C38,5.5 29,6 21,10.5 Z" fill="#3a78d0" opacity="0.82"/>
+      <circle cx="30" cy="5" r="0.8" fill="#e0582a" opacity="0.8"/><circle cx="36" cy="3.6" r="0.8" fill="#e0582a" opacity="0.8"/><circle cx="41" cy="4" r="0.7" fill="#e0582a" opacity="0.8"/>
+      <path d="M17,23 C22,31 37,33 47,25 L45,23.5 C37,28.5 26,28 17,21 Z" fill="#d9542e" opacity="0.82"/>
+      <path d="M17.5,23.5 C22,31 37,33 47,25" stroke="#4a8be0" strokeWidth="0.9" fill="none" opacity="0.8"/>
+      <g clipPath="url(#dgBody)">
+        <rect x="10" y="0" width="50" height="34" fill="#e0582a"/>
+        {bars.map(function(x){ return <path key={x} d={"M"+x+",3 L"+(x+2.6)+",3 L"+(x-2.4)+",31 L"+(x-5)+",31 Z"} fill="#3f86da" opacity="0.85"/>; })}
+        <ellipse cx="45" cy="23" rx="10" ry="5.5" fill="#3a6fd6" opacity="0.9"/>
+        <ellipse cx="34" cy="6" rx="22" ry="4" fill="rgba(0,0,0,0.13)"/>
+        <ellipse cx="38" cy="11" rx="11" ry="2.6" fill="rgba(255,255,255,0.16)"/>
+      </g>
+      <path d="M45,24 C40,29 35,32 30,34" stroke="#e8743c" strokeWidth="0.7" fill="none"/>
+      <path d="M45.5,24 C42,30 39,33 36,34.5" stroke="#e8743c" strokeWidth="0.6" fill="none" opacity="0.8"/>
+      <path d="M41,17 L36,21 L42,19.5 Z" fill="rgba(240,150,110,0.5)"/>
+      <circle cx="49" cy="14" r="2.5" fill="#160804"/><circle cx="49" cy="14" r="2.5" fill="none" stroke="#b9572c" strokeWidth="0.8"/><circle cx="49.8" cy="13.2" r="0.7" fill="rgba(255,255,255,0.85)"/>
+      <path d="M54.6,15.8 L55.6,16.6" stroke="#7a2a14" strokeWidth="0.7"/>
     </svg>
   );
 }
 function FishOtoclincus(props) {
   var size = props.size || 20; var flip = props.flip;
   return (
-    <svg width={size*2.2} height={size} viewBox="0 0 44 20" style={{transform:flip?"scaleX(-1)":"none",display:"block"}}>
-      <ellipse cx="22" cy="12" rx="17" ry="8" fill="#9A8A68"/>
-      <path d="M6,11 Q22,7.5 38,11" stroke="#3A2818" strokeWidth="3.6" fill="none" opacity="0.5"/>
-      <path d="M5,12 L0,5 L3,12 L0,19 Z" fill="#7A6848" opacity="0.85"/>
-      <circle cx="37.5" cy="15.5" r="3.5" fill="#543828"/>
-      <circle cx="37.5" cy="15.5" r="2" fill="#281608"/>
-      <circle cx="36" cy="8.5" r="2.2" fill="#080600"/>
-      <circle cx="36.6" cy="7.8" r="0.65" fill="rgba(255,255,255,0.72)"/>
+    <svg width={size*2.4} height={size} viewBox="0 0 44 18" style={{transform:flip?"scaleX(-1)":"none",display:"block",overflow:"visible"}}>
+      <defs><clipPath id="otBody"><path d="M7,10 C7,7.2 14,5.4 24,5.4 C33,5.4 39,7.2 42,9.6 C40.5,12.6 34,14 24,14 C14,14 7,12.8 7,10 Z"/></clipPath></defs>
+      <path d="M8,10 L1.5,5.2 C2.6,8 2.6,12 1.5,14.8 Z" fill="rgba(160,140,100,0.65)"/>
+      <path d="M18,5.8 L21,1.8 L24.5,5.6 Z" fill="rgba(170,150,110,0.6)"/>
+      <g clipPath="url(#otBody)">
+        <rect x="5" y="3" width="40" height="13" fill="#bfae86"/>
+        <rect x="5" y="3" width="40" height="4.6" fill="#8a7754"/>
+        <circle cx="16" cy="6.5" r="1.2" fill="#6e5c3e"/><circle cx="25" cy="6" r="1.4" fill="#6e5c3e"/><circle cx="32" cy="6.8" r="1" fill="#6e5c3e"/>
+        <path d="M8,10 C18,9.2 30,9.2 41,9.8" stroke="#2c2116" strokeWidth="2.2" fill="none"/>
+        <rect x="5" y="11.6" width="40" height="4" fill="#e6dcc4"/>
+      </g>
+      <circle cx="5" cy="10" r="1.5" fill="#2c2116"/>
+      <circle cx="41" cy="11.4" r="1.5" fill="#6b5a40"/>
+      <circle cx="36.5" cy="8.4" r="1.5" fill="#0c0904"/><circle cx="37" cy="8" r="0.45" fill="rgba(255,255,255,0.8)"/>
     </svg>
   );
 }
 function FishKuhli(props) {
   var size = props.size || 42; var flip = props.flip;
+  var bands = [0,1,2,3,4,5,6,7,8,9,10,11];
   return (
-    <svg width={size*2.9} height={size*0.6} viewBox="0 0 122 25" style={{transform:flip?"scaleX(-1)":"none",display:"block",overflow:"visible"}}>
-      <path d="M4,13 Q22,9 40,13 Q58,17 76,13 Q94,9 112,13 Q120,14 122,12" stroke="#D07830" strokeWidth="7.5" fill="none" strokeLinecap="round"/>
-      <path d="M4,13 Q22,9 40,13 Q58,17 76,13 Q94,9 112,13 Q120,14 122,12" stroke="#3C1E08" strokeWidth="7.5" fill="none" strokeLinecap="round" strokeDasharray="8,11.5" opacity="0.68"/>
-      <path d="M2,13 L0,7 L3,13 L0,19 Z" fill="#B06020" opacity="0.82"/>
-      <circle cx="121" cy="9.5" r="1.8" fill="#080400"/>
-      <circle cx="121.5" cy="9" r="0.5" fill="rgba(255,255,255,0.72)"/>
+    <svg width={size*2.9} height={size*0.53} viewBox="0 0 120 22" style={{transform:flip?"scaleX(-1)":"none",display:"block",overflow:"visible"}}>
+      <defs><clipPath id="kuBody"><path d="M117,10.5 C114,7.2 106,7.4 96,8.6 C80,10.4 64,7.6 48,8.8 C32,10 18,8.4 7,10 C5,10.6 5,12.6 7,13.2 C18,14.8 32,13.4 48,14.2 C64,15 80,12.6 96,13.6 C106,14.2 114,14 117,12.6 C118,11.9 118,11.2 117,10.5 Z"/></clipPath></defs>
+      <path d="M8,11.6 C4,8.5 1.5,9 0.8,11.6 C1.5,14.2 4,14.7 8,11.6 Z" fill="rgba(220,150,70,0.6)"/>
+      <g clipPath="url(#kuBody)">
+        <rect x="0" y="0" width="120" height="22" fill="#e4a146"/>
+        <rect x="0" y="12.6" width="120" height="6" fill="#f3d08a"/>
+        {bands.map(function(i){ var x = 12+i*8.6; return <path key={i} d={"M"+x+",4 L"+(x+4.2)+",4 L"+(x+3.2)+",13.2 L"+(x-0.4)+",13.6 Z"} fill="#3b2412"/>; })}
+        <ellipse cx="60" cy="9.6" rx="55" ry="0.9" fill="rgba(255,255,255,0.18)"/>
+      </g>
+      <path d="M117.5,12.4 L120,13.8 M117,12.8 L119,15" stroke="#c88a40" strokeWidth="0.5"/>
+      <circle cx="113" cy="10" r="1.1" fill="#120a04"/>
     </svg>
   );
 }
@@ -574,14 +627,20 @@ function FishAxolotl(props) {
   );
 }
 function FishNerite(props) {
+  // Zebra nerite: golden shell with dark wavy stripes.
   var size = props.size || 14; var flip = props.flip;
+  var stripes = [0,1,2,3,4,5,6,7];
   return (
-    <svg width={size*1.8} height={size} viewBox="0 0 25 20" style={{transform:flip?"scaleX(-1)":"none",display:"block"}}>
-      <ellipse cx="12" cy="13" rx="10" ry="7.5" fill="#8B7040"/>
-      <path d="M2,13 Q12,5 22,13" fill="none" stroke="#4A3818" strokeWidth="1.2"/>
-      <ellipse cx="12" cy="16" rx="8.5" ry="4.5" fill="#D4B878" opacity="0.52"/>
-      <circle cx="7.5" cy="2.5" r="0.75" fill="#080400"/>
-      <circle cx="16.5" cy="2.5" r="0.75" fill="#080400"/>
+    <svg width={size*1.8} height={size*1.4} viewBox="0 0 26 20" style={{transform:flip?"scaleX(-1)":"none",display:"block",overflow:"visible"}}>
+      <ellipse cx="13" cy="17.6" rx="11" ry="2.2" fill="#8a8478"/>
+      <path d="M21.5,16.5 L25.5,13 M20.5,16.8 L24,12.2" stroke="#7a7468" strokeWidth="0.6"/>
+      <defs><clipPath id="nrShell"><path d="M2.5,16 C2,8 7,2.5 14,2.5 C20.5,2.5 24.5,8 24,16 Z"/></clipPath></defs>
+      <g clipPath="url(#nrShell)">
+        <rect x="0" y="0" width="26" height="20" fill="#d2aa3c"/>
+        {stripes.map(function(i){ var x = 3+i*2.9; return <path key={i} d={"M"+x+",2 C"+(x+2)+",6 "+(x-1.5)+",10 "+(x+1)+",16"} stroke="#2a1c0c" strokeWidth="1.3" fill="none"/>; })}
+        <ellipse cx="11" cy="6.5" rx="6" ry="2" fill="rgba(255,255,255,0.22)"/>
+      </g>
+      <path d="M2.5,16 L24,16" stroke="#5a4520" strokeWidth="0.8"/>
     </svg>
   );
 }
@@ -633,7 +692,7 @@ var FISH_COMPS = {
   assassin_snail: FishAssassin,
 };
 
-/* ─── PLANT RENDERER ─────────────────────────────────────────────────────── */
+/* â”€â”€â”€ PLANT RENDERER â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 function PlantSVG(props) {
   var type = props.type; var stage = props.stage || 0; var pid = props.pid || 0; var hl = props.hl;
   var rng = makeLCG(Math.round(pid * 1000) % 9999 + stage * 100);
@@ -769,19 +828,19 @@ function PlantSVG(props) {
   return <svg width="12" height="16" style={st}><line x1="6" y1="15" x2="6" y2="7" stroke="#48883A" strokeWidth="1.6"/><ellipse cx="6" cy="6" rx="4.5" ry="2.8" fill="#58A848"/></svg>;
 }
 
-/* ─── BEHAVIOR ENGINE ────────────────────────────────────────────────────── */
+/* â”€â”€â”€ BEHAVIOR ENGINE â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 var SWAYS = ["swayA","swayB","swayC","swayD"];
 
 /* Movement model: each fish (or each school, as one unit) makes short hops
    measured in its own body lengths, at a cruise speed in body lengths per
-   second, then rests. Real small tropicals cruise at roughly 1–2 body
+   second, then rests. Real small tropicals cruise at roughly 1â€“2 body
    lengths/s, so these are deliberately slow. Hops are mostly horizontal and
    tend to keep going the same way, so fish patrol instead of jittering.
    Tune per behaviour here:
      bl:    cruise speed, body lengths per second
      hop:   [min,max] hop length in body lengths
      rest:  [min,max] pause after a hop, ms
-     vy:    how much of a hop may be vertical (0–1) */
+     vy:    how much of a hop may be vertical (0â€“1) */
 var MOTION = {
   "school":        { bl:1.6,  hop:[2,6],     rest:[200,1400],  vy:0.35 },
   "surface":       { bl:1.4,  hop:[2,5],     rest:[400,2000],  vy:0.25 },
@@ -801,7 +860,7 @@ function motionFor(sp) {
 }
 function rnd(a, b) { return a + Math.random()*(b-a); }
 
-// view: { w, h, scale } — container size in px and the fish draw scale, so
+// view: { w, h, scale } â€” container size in px and the fish draw scale, so
 // body lengths can be turned into tank fractions.
 function useBehaviorPositions(fishList, powerMode, view) {
   var restMul = powerMode === "eco" ? 2.5 : 1;
@@ -818,7 +877,8 @@ function useBehaviorPositions(fishList, powerMode, view) {
     fishList.forEach(function(f) {
       if (posRef.current[f.id]) { next[f.id] = posRef.current[f.id]; return; }
       var sp = SPECIES[f.speciesId];
-      var yMin = sp ? sp.yMin : 0.1; var yMax = sp ? sp.yMax : 0.9;
+      var yo = viewRef.current.yr && viewRef.current.yr[f.speciesId];
+      var yMin = yo ? yo[0] : sp ? sp.yMin : 0.1; var yMax = yo ? yo[1] : sp ? sp.yMax : 0.9;
       next[f.id] = { x: 0.1 + Math.random()*0.78, y: yMin + Math.random()*(yMax-yMin), facing: Math.random()>0.5?1:-1, dur: 0 };
     });
     posRef.current = next;
@@ -842,7 +902,7 @@ function useBehaviorPositions(fishList, powerMode, view) {
       var v = viewRef.current;
       var bodyPx = Math.max(6, sp.size * (v.scale || 1));
       var dir = heading.current[key] || (Math.random() > 0.5 ? 1 : -1);
-      if (Math.random() < 0.3) dir = -dir;
+      if (Math.random() < 0.12) dir = -dir;   // fish rarely double back
       var distPx = rnd(m.hop[0], m.hop[1]) * bodyPx;
       var dxF = distPx / Math.max(200, v.w);
       var nx = x + dir*dxF;
@@ -866,6 +926,8 @@ function useBehaviorPositions(fishList, powerMode, view) {
     Object.keys(bySpecies).forEach(function(spId) {
       var group = bySpecies[spId]; var sp = SPECIES[spId];
       if (!sp) return;
+      var yo = viewRef.current.yr && viewRef.current.yr[spId];
+      if (yo) sp = Object.assign({}, sp, { yMin: yo[0], yMax: yo[1] });
       if ((sp.beh === "school" || sp.beh === "bottom-school") && group.length > 1) {
         // School: one leader point; members keep a stable slot around it.
         var first = posRef.current[group[0].id] || { x:0.5, y:(sp.yMin+sp.yMax)/2 };
@@ -953,7 +1015,7 @@ function FishLayer(props) {
   );
 }
 
-/* ─── 3D BUTTON ──────────────────────────────────────────────────────────── */
+/* â”€â”€â”€ 3D BUTTON â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 function Btn(props) {
   var onClick = props.onClick; var disabled = props.disabled; var color = props.color || "teal";
   var extraStyle = props.style || {};
@@ -986,7 +1048,7 @@ function Btn(props) {
   );
 }
 
-/* ─── TANK SCENERY COMPONENTS ────────────────────────────────────────────── */
+/* â”€â”€â”€ TANK SCENERY COMPONENTS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 var TankBG = memo(function TankBG(props) {
   var W2 = props.W; var H = props.H;
   return (
@@ -1131,9 +1193,9 @@ var TankPlants = memo(function TankPlants(props) {
           <div key={p.id} onClick={function(e){ e.stopPropagation(); if(onPlantClick) onPlantClick(p.id); }}
             style={{position:"absolute",left:xPx,top:top,transform:"translateX(-50%) "+shift,cursor:"pointer",pointerEvents:"auto",zIndex:isActive?20:z}}>
             <PlantSVG type={p.type} stage={p.growthStage} pid={Math.round(p.id)%999} hl={isActive}/>
-            {p.growing && <div style={{position:"absolute",top:-8,left:"50%",transform:"translateX(-50%)",fontSize:7,color:"#80FF80",textShadow:"0 0 5px rgba(100,255,100,0.9)",userSelect:"none",pointerEvents:"none"}}>▲</div>}
-            {p.growthStage >= 3 && !p.growing && <div style={{position:"absolute",top:-8,left:"50%",transform:"translateX(-50%)",fontSize:7,color:"#FFD060",textShadow:"0 0 5px rgba(255,200,0,0.8)",userSelect:"none",pointerEvents:"none"}}>✦</div>}
-            {pInfo.spread && p.spreading === false && <div style={{position:"absolute",top:-8,right:-4,fontSize:6,color:"#FF9060",userSelect:"none",pointerEvents:"none"}}>⊠</div>}
+            {p.growing && <div style={{position:"absolute",top:-8,left:"50%",transform:"translateX(-50%)",fontSize:7,color:"#80FF80",textShadow:"0 0 5px rgba(100,255,100,0.9)",userSelect:"none",pointerEvents:"none"}}>â–²</div>}
+            {p.growthStage >= 3 && !p.growing && <div style={{position:"absolute",top:-8,left:"50%",transform:"translateX(-50%)",fontSize:7,color:"#FFD060",textShadow:"0 0 5px rgba(255,200,0,0.8)",userSelect:"none",pointerEvents:"none"}}>âœ¦</div>}
+            {pInfo.spread && p.spreading === false && <div style={{position:"absolute",top:-8,right:-4,fontSize:6,color:"#FF9060",userSelect:"none",pointerEvents:"none"}}>âŠ </div>}
           </div>
         );
       })}
@@ -1154,33 +1216,33 @@ function PlantPopup(props) {
         <div style={{flexShrink:0}}><PlantSVG type={plant.type} stage={plant.growthStage} pid={Math.round(plant.id)%999}/></div>
         <div style={{flex:1}}>
           <p style={{color:PARCH,fontSize:10,fontWeight:700,fontFamily:"'Cinzel',serif",lineHeight:1.2}}>{pInfo.name}</p>
-          <p style={{color:MUTED,fontSize:9,marginTop:2}}>{"Stage "+plant.growthStage+"/3"+(plant.growthStage>=3?" · ✦ Mature":"")}</p>
+          <p style={{color:MUTED,fontSize:9,marginTop:2}}>{"Stage "+plant.growthStage+"/3"+(plant.growthStage>=3?" Â· âœ¦ Mature":"")}</p>
         </div>
-        <button onClick={onClose} style={{background:"none",border:"none",color:MUTED,fontSize:14,cursor:"pointer",lineHeight:1,padding:"0 2px"}}>×</button>
+        <button onClick={onClose} style={{background:"none",border:"none",color:MUTED,fontSize:14,cursor:"pointer",lineHeight:1,padding:"0 2px"}}>Ã—</button>
       </div>
       <div style={{display:"flex",flexDirection:"column",gap:6}}>
         <button onClick={onGrow} style={{display:"flex",alignItems:"center",gap:8,background:plant.growing?"rgba(100,255,100,0.12)":"rgba(255,255,255,0.05)",border:"1px solid "+(plant.growing?"rgba(100,255,100,0.4)":"rgba(255,255,255,0.12)"),borderRadius:8,padding:"7px 10px",cursor:"pointer",color:plant.growing?"#80FF80":MUTED,fontSize:10,fontWeight:600,fontFamily:"'Lato',sans-serif"}}>
-          {plant.growing ? "■ Stop Growing" : "▲ Start Growing"}
+          {plant.growing ? "â–  Stop Growing" : "â–² Start Growing"}
         </button>
         {pInfo.spread && (
           <button onClick={onSpread} style={{display:"flex",alignItems:"center",gap:8,background:plant.spreading!==false?"rgba(100,200,255,0.1)":"rgba(255,255,255,0.04)",border:"1px solid "+(plant.spreading!==false?"rgba(100,200,255,0.35)":"rgba(255,255,255,0.1)"),borderRadius:8,padding:"7px 10px",cursor:"pointer",color:plant.spreading!==false?"#80CCFF":MUTED,fontSize:10,fontWeight:600,fontFamily:"'Lato',sans-serif"}}>
-            {plant.spreading === false ? "↔ Enable Spread" : "⊠ Stop Spread"}
+            {plant.spreading === false ? "â†” Enable Spread" : "âŠ  Stop Spread"}
           </button>
         )}
         {canProp && (
           <button onClick={onProp} style={{background:"rgba(100,255,100,0.14)",border:"1px solid rgba(100,255,100,0.4)",borderRadius:8,padding:"7px 10px",cursor:"pointer",color:"#88FF88",fontSize:10,fontWeight:700,fontFamily:"'Lato',sans-serif"}}>
-            ✂ Propagate
+            âœ‚ Propagate
           </button>
         )}
         <button onClick={onStore} style={{background:"rgba(255,200,60,0.1)",border:"1px solid rgba(255,200,60,0.25)",borderRadius:8,padding:"7px 10px",cursor:"pointer",color:GOLD,fontSize:10,fontWeight:600,fontFamily:"'Lato',sans-serif"}}>
-          → Move to Storage
+          â†’ Move to Storage
         </button>
       </div>
     </div>
   );
 }
 
-/* ─── DECO SVGs ──────────────────────────────────────────────────────────── */
+/* â”€â”€â”€ DECO SVGs â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 function DecoCastle() {
   return (
     <svg width="54" height="52" viewBox="0 0 54 52" style={{display:"block"}}>
@@ -1324,7 +1386,7 @@ var TankDecos = memo(function TankDecos(props) {
   );
 });
 
-/* ─── TANK DISPLAY ───────────────────────────────────────────────────────── */
+/* â”€â”€â”€ TANK DISPLAY â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 function TankDisplay(props) {
   var fishList = props.fishList; var plants = props.plants || [];
   var decos = props.decos || []; var active = props.active;
@@ -1383,12 +1445,12 @@ function TankDisplay(props) {
         )}
       </div>
       <TankRim W={W2} H={H} compact={compact}/>
-      {compact && <div style={{position:"absolute",top:16,left:18,background:"rgba(0,0,0,0.55)",borderRadius:5,padding:"2px 8px",fontSize:8,color:"rgba(180,220,255,0.72)",letterSpacing:1.2,zIndex:35,fontFamily:"'Cinzel',serif"}}>{"TANK "+tankId+" "+(active?"✦":"")}</div>}
+      {compact && <div style={{position:"absolute",top:16,left:18,background:"rgba(0,0,0,0.55)",borderRadius:5,padding:"2px 8px",fontSize:8,color:"rgba(180,220,255,0.72)",letterSpacing:1.2,zIndex:35,fontFamily:"'Cinzel',serif"}}>{"TANK "+tankId+" "+(active?"âœ¦":"")}</div>}
     </div>
   );
 }
 
-/* ─── AUDIO ──────────────────────────────────────────────────────────────── */
+/* â”€â”€â”€ AUDIO â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 function useAudio() {
   var ctx = useRef(null); var gain = useRef(null); var nodes = useRef([]);
   var start = useCallback(function() {
@@ -1431,33 +1493,33 @@ function useAudio() {
   return { start:start, stop:stop };
 }
 
-/* ─── ZEN MODE (wallpaper) ───────────────────────────────────────────────── */
+/* â”€â”€â”€ ZEN MODE (wallpaper) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 var ZEN_FISH = [
-  // Gouramis — Kenya's favorites
+  // Gouramis â€” Kenya's favorites
   { id:1, speciesId:"dwarf_gourami", age:10 },
   { id:2, speciesId:"dwarf_gourami", age:10 },
   // Kuhli loaches
   { id:3, speciesId:"kuhli_loach", age:10 },
   { id:4, speciesId:"kuhli_loach", age:10 },
   { id:5, speciesId:"kuhli_loach", age:10 },
-  // Albino corydoras — Qua is id:6 (the one with the fin)
-  { id:6, speciesId:"corydoras", age:10, name:"Qua" },
-  { id:7, speciesId:"corydoras", age:10 },
-  { id:8, speciesId:"corydoras", age:10 },
-  { id:9, speciesId:"corydoras", age:10 },
-  // Neon tetras — schooling color
+  // Albino corydoras â€” Qua is id:6 (the one with the fin)
+  { id:6, speciesId:"corydoras", color:"albino", age:10, name:"Qua" },
+  { id:7, speciesId:"corydoras", color:"albino", age:10 },
+  { id:8, speciesId:"corydoras", color:"albino", age:10 },
+  { id:9, speciesId:"corydoras", color:"albino", age:10 },
+  // Neon tetras â€” schooling color
   { id:10, speciesId:"neon_tetra", age:10 },
   { id:11, speciesId:"neon_tetra", age:10 },
   { id:12, speciesId:"neon_tetra", age:10 },
   { id:13, speciesId:"neon_tetra", age:10 },
   { id:14, speciesId:"neon_tetra", age:10 },
   { id:15, speciesId:"neon_tetra", age:10 },
-  // Cherry shrimp — mixed colors
+  // Cherry shrimp â€” mixed colors
   { id:16, speciesId:"cherry_shrimp", color:"red", age:10 },
   { id:17, speciesId:"cherry_shrimp", color:"blue", age:10 },
   { id:18, speciesId:"cherry_shrimp", color:"golden", age:10 },
   { id:19, speciesId:"cherry_shrimp", color:"orange", age:10 },
-  // Plants are her thing — heavy plant load in ZEN_PLANTS
+  // Plants are her thing â€” heavy plant load in ZEN_PLANTS
   { id:20, speciesId:"otocinclus", age:10 },
   { id:21, speciesId:"nerite_snail", age:10 },
   { id:22, speciesId:"nerite_snail", age:10 },
@@ -1466,7 +1528,7 @@ var ZEN_FISH = [
   { id:25, speciesId:"ember_tetra", age:10 },
 ];
 var ZEN_PLANTS = [
-  // Heavy planted tank — Kenya's style
+  // Heavy planted tank â€” Kenya's style
   // Carpet
   { id:101, type:"dwarf_tears", x:0.15, growthStage:3, growing:false },
   { id:102, type:"dwarf_tears", x:0.32, growthStage:3, growing:false },
@@ -1545,7 +1607,7 @@ export function ZenMode() {
   );
 }
 
-/* ─── MAIN APP ───────────────────────────────────────────────────────────── */
+/* â”€â”€â”€ MAIN APP â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 export default function AquariumGame() {
   var [money, setMoney] = useState(160);
   var [t1Fish, setT1Fish] = useState([]);
@@ -1742,7 +1804,7 @@ export default function AquariumGame() {
     if (breeder.length >= 2) { setBreederMsg("Tank full. Remove a fish first."); return; }
     if (breeder.length === 1 && breeder[0].speciesId !== fish.speciesId) {
       var name = SPECIES[breeder[0].speciesId] ? SPECIES[breeder[0].speciesId].name : "same species";
-      setBreederMsg("Put a "+name+" in — or remove first."); return;
+      setBreederMsg("Put a "+name+" in â€” or remove first."); return;
     }
     setBreeder(function(prev){ return prev.concat([fish]); });
     setT1Fish(function(prev){ return prev.filter(function(f){ return f.id!==fish.id; }); });
@@ -1769,7 +1831,7 @@ export default function AquariumGame() {
     var returned = breeder.slice();
     setBreeder([]);
     setActiveFish(function(prev){ return (prev||[]).concat(returned); });
-    setBabyPop("🐣 "+count+" "+sp.name+" born!");
+    setBabyPop("ðŸ£ "+count+" "+sp.name+" born!");
     setTimeout(function(){ setBabyPop(null); }, 3000);
   }
 
@@ -1778,7 +1840,7 @@ export default function AquariumGame() {
   // Grouped data for shop/roster
   var fishByCat = {};
   var CAT_ORDER = ["fish","shrimp","snail","amphibian"];
-  var CAT_LABEL = { fish:"🐟 Fish", shrimp:"🦐 Shrimp", snail:"🐌 Snails", amphibian:"🐸 Amphibians" };
+  var CAT_LABEL = { fish:"ðŸŸ Fish", shrimp:"ðŸ¦ Shrimp", snail:"ðŸŒ Snails", amphibian:"ðŸ¸ Amphibians" };
   Object.keys(SPECIES).forEach(function(spId) {
     var sp = SPECIES[spId];
     if (!fishByCat[sp.cat]) fishByCat[sp.cat] = [];
@@ -1804,7 +1866,7 @@ export default function AquariumGame() {
     if (audioOn) { audio.stop(); setAudioOn(false); } else { audio.start(); setAudioOn(true); }
   }
 
-  /* ── SHOP PANEL ── */
+  /* â”€â”€ SHOP PANEL â”€â”€ */
   function ShopPanel() {
     if (!shopOpen) return null;
     return (
@@ -1930,13 +1992,13 @@ export default function AquariumGame() {
             )}
             {shopTab === "sell" && (
               <div style={{display:"flex",flexDirection:"column",gap:8}}>
-                {allFish.length === 0 && <div style={{textAlign:"center",padding:"44px 0",color:MUTED}}><p style={{fontSize:24,marginBottom:10}}>🐟</p><p style={{fontFamily:"'Cinzel',serif",fontSize:11}}>No fish to sell yet.</p></div>}
+                {allFish.length === 0 && <div style={{textAlign:"center",padding:"44px 0",color:MUTED}}><p style={{fontSize:24,marginBottom:10}}>ðŸŸ</p><p style={{fontFamily:"'Cinzel',serif",fontSize:11}}>No fish to sell yet.</p></div>}
                 {Object.keys(activeFishBySp).map(function(spId) {
                   var fish = activeFishBySp[spId]; var sp = SPECIES[spId]; if (!sp) return null; var FC = FISH_COMPS[spId];
                   return (
                     <div key={spId} style={{display:"flex",alignItems:"center",gap:12,background:WM,borderRadius:12,padding:"11px 14px",border:"1px solid rgba(200,135,60,0.13)"}}>
                       <div style={{width:55,height:27,display:"flex",alignItems:"center",flexShrink:0}}>{FC && <FC size={sp.size*0.6} flip={false} color={fish[0].color}/>}</div>
-                      <div style={{flex:1}}><p style={{color:PARCH,fontSize:12,fontWeight:700,fontFamily:"'Cinzel',serif"}}>{sp.name}</p><p style={{color:MUTED,fontSize:9,marginTop:1}}>{fish.length+" owned · $"+sp.sell+" each"}</p></div>
+                      <div style={{flex:1}}><p style={{color:PARCH,fontSize:12,fontWeight:700,fontFamily:"'Cinzel',serif"}}>{sp.name}</p><p style={{color:MUTED,fontSize:9,marginTop:1}}>{fish.length+" owned Â· $"+sp.sell+" each"}</p></div>
                       <Btn onClick={function(){ sellFish(fish[fish.length-1].id); setSellPopup(null); }} color="red" style={{fontSize:11,padding:"7px 13px"}}>{"Sell $"+sp.sell}</Btn>
                     </div>
                   );
@@ -1948,7 +2010,7 @@ export default function AquariumGame() {
                 <div style={{background:"linear-gradient(145deg,"+WM+","+WH+")",border:"1px solid "+(t2Fish!==null?"rgba(40,196,168,0.4)":"rgba(200,135,60,0.22)"),borderRadius:16,padding:18,boxShadow:"0 4px 20px rgba(0,0,0,0.32)"}}>
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:10}}>
                     <div><p style={{color:PARCH,fontFamily:"'Cinzel',serif",fontSize:15,fontWeight:700}}>Second Display Tank</p><p style={{color:AMB,fontSize:10,marginTop:3,letterSpacing:1}}>40 GAL RIMLESS</p></div>
-                    {t2Fish!==null ? <span style={{color:"#40D4B4",fontSize:13,fontFamily:"'Cinzel',serif"}}>✓ Installed</span>
+                    {t2Fish!==null ? <span style={{color:"#40D4B4",fontSize:13,fontFamily:"'Cinzel',serif"}}>âœ“ Installed</span>
                       : <div style={{background:"linear-gradient(135deg,"+WH+","+WM+")",border:"1px solid rgba(200,135,60,0.4)",borderRadius:8,padding:"4px 12px",boxShadow:"0 2px 0 "+W}}><p style={{color:GOLDL,fontSize:18,fontFamily:"'Cinzel',serif",fontWeight:700}}>$75</p></div>}
                   </div>
                   <p style={{color:MUTED,fontSize:11,lineHeight:1.7,marginBottom:14}}>A second hand-crafted rimless display tank for species separation or a dedicated setup.</p>
@@ -1962,7 +2024,7 @@ export default function AquariumGame() {
     );
   }
 
-  /* ── STORE PANEL ── */
+  /* â”€â”€ STORE PANEL â”€â”€ */
   function StorePanel() {
     if (!storeOpen) return null;
     return (
@@ -1971,7 +2033,7 @@ export default function AquariumGame() {
           <div style={{background:"linear-gradient(160deg,"+W+","+WL+")",padding:"18px 20px 0",borderBottom:"1px solid rgba(200,135,60,0.26)"}}>
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-end",marginBottom:11}}>
               <p style={{fontFamily:"'Cinzel',serif",color:GOLD,fontSize:17,fontWeight:700,letterSpacing:2}}>HOLDING TANK</p>
-              <p style={{fontSize:11,color:MUTED}}>{storage.fish.length+" fish · "+storage.plants.length+" plants"}</p>
+              <p style={{fontSize:11,color:MUTED}}>{storage.fish.length+" fish Â· "+storage.plants.length+" plants"}</p>
             </div>
             <div style={{display:"flex",gap:2}}>
               {["fish","plants"].map(function(t){ return <button key={t} onClick={function(){ setStoreTab(t); }} style={{flex:1,padding:"8px 0",background:storeTab===t?"rgba(200,135,60,0.18)":"transparent",border:"none",borderRadius:"8px 8px 0 0",color:storeTab===t?GOLD:MUTED,fontFamily:"'Cinzel',serif",fontSize:10,letterSpacing:1.5,cursor:"pointer",textTransform:"uppercase",borderBottom:storeTab===t?"2px solid "+GOLD:"2px solid transparent"}}>{t}</button>; })}
@@ -1980,7 +2042,7 @@ export default function AquariumGame() {
           <div style={{overflowY:"auto",padding:16,flex:1}}>
             {storeTab === "fish" && (
               storage.fish.length === 0
-                ? <div style={{textAlign:"center",padding:"44px 0",color:MUTED}}><p style={{fontSize:22,marginBottom:10}}>🐠</p><p style={{fontFamily:"'Cinzel',serif",fontSize:11}}>No fish in storage</p></div>
+                ? <div style={{textAlign:"center",padding:"44px 0",color:MUTED}}><p style={{fontSize:22,marginBottom:10}}>ðŸ </p><p style={{fontFamily:"'Cinzel',serif",fontSize:11}}>No fish in storage</p></div>
                 : Object.keys(storageFishBySp).map(function(spId) {
                     var fish = storageFishBySp[spId]; var sp = SPECIES[spId]; if (!sp) return null; var FC = FISH_COMPS[spId];
                     return (
@@ -1995,7 +2057,7 @@ export default function AquariumGame() {
             )}
             {storeTab === "plants" && (
               storage.plants.length === 0
-                ? <div style={{textAlign:"center",padding:"44px 0",color:MUTED}}><p style={{fontSize:22,marginBottom:10}}>🌿</p><p style={{fontFamily:"'Cinzel',serif",fontSize:11}}>No plants in storage</p></div>
+                ? <div style={{textAlign:"center",padding:"44px 0",color:MUTED}}><p style={{fontSize:22,marginBottom:10}}>ðŸŒ¿</p><p style={{fontFamily:"'Cinzel',serif",fontSize:11}}>No plants in storage</p></div>
                 : Object.keys(storagePlantsByType).map(function(pId) {
                     var plants = storagePlantsByType[pId]; var pInfo = PLANTS[pId]; if (!pInfo) return null;
                     return (
@@ -2013,7 +2075,7 @@ export default function AquariumGame() {
     );
   }
 
-  /* ── BREEDER PANEL ── */
+  /* â”€â”€ BREEDER PANEL â”€â”€ */
   function BreederPanel() {
     if (!breederOpen) return null;
     var breederPos = useBehaviorPositions(breeder, "normal", { w:260, h:190, scale:1 });
@@ -2024,7 +2086,7 @@ export default function AquariumGame() {
         <div className="slide-up" style={{width:"100%",maxWidth:540,background:"linear-gradient(160deg,"+W+","+WL+")",borderRadius:"22px 22px 0 0",padding:"20px 20px 38px",boxShadow:"0 -8px 50px rgba(0,0,0,0.72)"}}>
           <div style={{textAlign:"center",marginBottom:14}}>
             <p style={{fontFamily:"'Cinzel',serif",fontSize:10,letterSpacing:3.5,color:AMB,marginBottom:3}}>BREEDING SUITE</p>
-            <h2 style={{fontFamily:"'Cinzel',serif",fontSize:19,color:PARCH}}>♥ The Love Tank</h2>
+            <h2 style={{fontFamily:"'Cinzel',serif",fontSize:19,color:PARCH}}>â™¥ The Love Tank</h2>
           </div>
           <div style={{margin:"0 auto",width:260,height:190,position:"relative",animation:"heartbeat 2.8s ease-in-out infinite"}}>
             <svg width="260" height="190" style={{position:"absolute",inset:0,pointerEvents:"none",zIndex:20}}>
@@ -2073,7 +2135,7 @@ export default function AquariumGame() {
           </div>
           {Object.keys(avail).length > 0 && (
             <div>
-              <p style={{fontSize:9,color:MUTED,letterSpacing:2,marginBottom:8,fontFamily:"'Cinzel',serif"}}>YOUR STOCK — TAP TO ADD</p>
+              <p style={{fontSize:9,color:MUTED,letterSpacing:2,marginBottom:8,fontFamily:"'Cinzel',serif"}}>YOUR STOCK â€” TAP TO ADD</p>
               <div style={{display:"flex",flexWrap:"wrap",gap:8}}>
                 {Object.keys(avail).map(function(spId) {
                   var fish = avail[spId]; var sp = SPECIES[spId]; var FC = FISH_COMPS[spId]; if (!sp||!FC) return null;
@@ -2092,7 +2154,7 @@ export default function AquariumGame() {
     );
   }
 
-  /* ── SELL POPUP ── */
+  /* â”€â”€ SELL POPUP â”€â”€ */
   function SellPopupPanel() {
     if (!sellPopup) return null;
     var fish = sellPopup; var sp = SPECIES[fish.speciesId]; if (!sp) return null;
@@ -2104,7 +2166,7 @@ export default function AquariumGame() {
         <div className="slide-up" style={{background:"linear-gradient(145deg,"+WM+","+WH+")",border:"1px solid rgba(200,135,60,0.4)",borderRadius:18,padding:"20px 24px",textAlign:"center",boxShadow:"0 8px 40px rgba(0,0,0,0.6)",minWidth:220}} onClick={function(e){ e.stopPropagation(); }}>
           <div style={{display:"flex",justifyContent:"center",marginBottom:10}}><FC size={sp.size*STAGE_SCALE[stage]} flip={false} color={fish.color}/></div>
           <p style={{fontFamily:"'Cinzel',serif",color:PARCH,fontSize:13,fontWeight:700,marginBottom:3}}>{sp.name}</p>
-          <p style={{color:AMB,fontSize:10,marginBottom:2}}>{STAGE_LABEL[stage]}{stage<2?" · grows at tick "+[0,4,9][stage+1]:""}</p>
+          <p style={{color:AMB,fontSize:10,marginBottom:2}}>{STAGE_LABEL[stage]}{stage<2?" Â· grows at tick "+[0,4,9][stage+1]:""}</p>
           <p style={{color:MUTED,fontSize:9,marginBottom:14}}>{"Age "+(fish.age||0)+" ticks"}</p>
           <div style={{display:"flex",gap:10,justifyContent:"center"}}>
             <Btn onClick={function(){ setSellPopup(null); }} color="dim" style={{fontSize:11,padding:"8px 16px"}}>Keep</Btn>
@@ -2115,7 +2177,7 @@ export default function AquariumGame() {
     );
   }
 
-  /* ── MAIN RENDER ── */
+  /* â”€â”€ MAIN RENDER â”€â”€ */
   return (
     <div style={{background:W,minHeight:"100vh",color:PARCH,fontFamily:"'Lato',sans-serif",maxWidth:560,margin:"0 auto",display:"flex",flexDirection:"column",position:"relative"}} onClick={function(){ setPlantPopup(null); }}>
       <style>{CSS}</style>
@@ -2133,7 +2195,7 @@ export default function AquariumGame() {
           </div>
           <div style={{display:"flex",gap:8,alignItems:"flex-end"}}>
             <button onClick={toggleAudio} style={{background:audioOn?"rgba(28,196,168,0.2)":"rgba(255,255,255,0.06)",border:"1px solid "+(audioOn?"rgba(28,196,168,0.5)":"rgba(255,255,255,0.12)"),borderRadius:9,padding:"6px 10px",color:audioOn?ACC:MUTED,fontSize:14,cursor:"pointer"}}>
-              {audioOn ? "🔊" : "🔇"}
+              {audioOn ? "ðŸ”Š" : "ðŸ”‡"}
             </button>
             <div style={{textAlign:"right",position:"relative"}}>
               <div style={{background:"linear-gradient(135deg,"+WH+","+WM+")",border:"1px solid rgba(200,135,60,0.4)",borderRadius:10,padding:"5px 12px",boxShadow:"0 3px 0 "+W+",0 4px 12px rgba(200,135,60,0.2)"}}>
@@ -2173,7 +2235,7 @@ export default function AquariumGame() {
                 );
               })}
             </div>
-            <div style={{textAlign:"center",fontSize:9,color:AMB,letterSpacing:2,fontFamily:"'Cinzel',serif",marginTop:6}}>{"MANAGING TANK "+activeTank+" · "+activeFish.length+" fish · "+activePlants.length+" plants"}</div>
+            <div style={{textAlign:"center",fontSize:9,color:AMB,letterSpacing:2,fontFamily:"'Cinzel',serif",marginTop:6}}>{"MANAGING TANK "+activeTank+" Â· "+activeFish.length+" fish Â· "+activePlants.length+" plants"}</div>
           </div>
         ) : (
           <div style={{position:"relative"}} onClick={function(e){ e.stopPropagation(); }}>
@@ -2191,7 +2253,7 @@ export default function AquariumGame() {
                   onClose={function(){ setPlantPopup(null); }}/>
               </div>
             )}
-            <div style={{textAlign:"center",marginTop:6,fontSize:9,color:MUTED,letterSpacing:2,fontFamily:"'Cinzel',serif"}}>{"TANK 1 · "+t1Fish.length+" fish · "+t1Plants.length+" plants · tap a plant to manage"}</div>
+            <div style={{textAlign:"center",marginTop:6,fontSize:9,color:MUTED,letterSpacing:2,fontFamily:"'Cinzel',serif"}}>{"TANK 1 Â· "+t1Fish.length+" fish Â· "+t1Plants.length+" plants Â· tap a plant to manage"}</div>
           </div>
         )}
 
@@ -2199,7 +2261,7 @@ export default function AquariumGame() {
         {activeFish.length > 0 && (
           <div style={{background:"linear-gradient(145deg,"+WL+","+WM+")",borderRadius:14,border:"1px solid rgba(200,135,60,0.18)",overflow:"hidden",boxShadow:"0 2px 8px rgba(0,0,0,0.3)"}}>
             <div style={{padding:"10px 14px 8px",borderBottom:"1px solid rgba(200,135,60,0.13)"}}>
-              <p style={{fontFamily:"'Cinzel',serif",fontSize:9,letterSpacing:2,color:AMB}}>{"INHABITANTS — TANK "+activeTank}</p>
+              <p style={{fontFamily:"'Cinzel',serif",fontSize:9,letterSpacing:2,color:AMB}}>{"INHABITANTS â€” TANK "+activeTank}</p>
             </div>
             {Object.keys(activeFishBySp).map(function(spId) {
               var fish = activeFishBySp[spId]; var sp = SPECIES[spId]; if (!sp) return null;
@@ -2210,7 +2272,7 @@ export default function AquariumGame() {
                   <div style={{width:52,height:25,display:"flex",alignItems:"center",flexShrink:0}}>{FC && <FC size={sp.size*0.58} flip={false} color={fish[0].color}/>}</div>
                   <div style={{flex:1}}>
                     <p style={{color:PARCH,fontSize:11,fontWeight:700}}>{sp.name}</p>
-                    <p style={{color:MUTED,fontSize:9,marginTop:1}}>{"x"+fish.length+" · "+sp.beh+" · "}{STAGE_LABEL[topStage]}</p>
+                    <p style={{color:MUTED,fontSize:9,marginTop:1}}>{"x"+fish.length+" Â· "+sp.beh+" Â· "}{STAGE_LABEL[topStage]}</p>
                   </div>
                   <Btn onClick={function(){ moveToStorage(fish[fish.length-1].id); }} color="dim" style={{fontSize:8,padding:"4px 9px"}}>Store</Btn>
                 </div>
@@ -2222,18 +2284,18 @@ export default function AquariumGame() {
         {/* Tank 2 teaser */}
         {t2Fish === null && (
           <div onClick={function(){ setShopOpen(true); setShopTab("upgrades"); }} style={{background:"linear-gradient(145deg,"+WL+","+WM+")",border:"1px dashed rgba(200,135,60,0.28)",borderRadius:14,padding:"15px 17px",cursor:"pointer",display:"flex",alignItems:"center",gap:13,boxShadow:"0 2px 8px rgba(0,0,0,0.25)"}}>
-            <div style={{fontSize:22,flexShrink:0}}>🐠</div>
-            <div><p style={{fontFamily:"'Cinzel',serif",fontSize:11,color:AMB,letterSpacing:1}}>ADD A SECOND TANK</p><p style={{fontSize:10,color:MUTED,marginTop:3,lineHeight:1.5}}>Upgrade to a 40-gallon rimmed display — $75</p></div>
+            <div style={{fontSize:22,flexShrink:0}}>ðŸ </div>
+            <div><p style={{fontFamily:"'Cinzel',serif",fontSize:11,color:AMB,letterSpacing:1}}>ADD A SECOND TANK</p><p style={{fontSize:10,color:MUTED,marginTop:3,lineHeight:1.5}}>Upgrade to a 40-gallon rimmed display â€” $75</p></div>
           </div>
         )}
       </div>
 
       {/* Bottom bar */}
       <div style={{position:"fixed",bottom:0,left:"50%",transform:"translateX(-50%)",width:"100%",maxWidth:560,background:W,backdropFilter:"blur(22px)",borderTop:"1px solid rgba(200,135,60,0.26)",padding:"9px 16px 26px",zIndex:100,display:"flex",gap:8,alignItems:"center"}}>
-        <Btn onClick={function(){ setBreederOpen(true); }} color="rose" style={{fontSize:10,padding:"9px 11px",letterSpacing:0.8,flexShrink:0}}>{"♥ BREED"+(breeder.length>0?" ("+breeder.length+")":"")}</Btn>
-        <Btn onClick={function(){ setStoreOpen(true); }} color="gold" style={{fontSize:10,padding:"9px 11px",flexShrink:0}}>{"📦 STORE"+((storage.fish.length+storage.plants.length)>0?" ("+(storage.fish.length+storage.plants.length)+")":"")}</Btn>
+        <Btn onClick={function(){ setBreederOpen(true); }} color="rose" style={{fontSize:10,padding:"9px 11px",letterSpacing:0.8,flexShrink:0}}>{"â™¥ BREED"+(breeder.length>0?" ("+breeder.length+")":"")}</Btn>
+        <Btn onClick={function(){ setStoreOpen(true); }} color="gold" style={{fontSize:10,padding:"9px 11px",flexShrink:0}}>{"ðŸ“¦ STORE"+((storage.fish.length+storage.plants.length)>0?" ("+(storage.fish.length+storage.plants.length)+")":"")}</Btn>
         <div style={{flex:1}}/>
-        <Btn onClick={function(){ setShopOpen(true); }} color="teal" style={{fontSize:12,padding:"11px 24px",letterSpacing:1.2,flexShrink:0}}>🏪 SHOP</Btn>
+        <Btn onClick={function(){ setShopOpen(true); }} color="teal" style={{fontSize:12,padding:"11px 24px",letterSpacing:1.2,flexShrink:0}}>ðŸª SHOP</Btn>
       </div>
 
       {ShopPanel()}
@@ -2243,3 +2305,6 @@ export default function AquariumGame() {
     </div>
   );
 }
+
+// Shared with ZenScape.jsx (the wallpaper scene).
+export { SPECIES, FISH_COMPS, STAGE_SCALE, getStage, useBehaviorPositions, usePowerMode, useAudio, useElementSize, ZEN_FISH };

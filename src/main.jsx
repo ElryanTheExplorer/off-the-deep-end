@@ -1,13 +1,14 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
-import AquariumGame, { ZenMode } from './AquariumGame.jsx'
+import AquariumGame from './AquariumGame.jsx'
+import ZenScape from './ZenScape.jsx'
 
 /* global __FORCE_ZEN__ */
-var zen = __FORCE_ZEN__ || new URLSearchParams(window.location.search).has("zen") || window.location.hash === "#zen";
+var zen = __FORCE_ZEN__ || new URLSearchParams(window.location.search).has("zen") || /#zen\b/.test(window.location.hash);
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    {zen ? <ZenMode /> : <AquariumGame />}
+    {zen ? <ZenScape /> : <AquariumGame />}
   </StrictMode>,
 )
